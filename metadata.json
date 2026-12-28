@@ -1,0 +1,6 @@
+{
+  "name": "Remix Harmonia Numérica — Editor de Graus e Acordes",
+  "description": "Editor musical numérico que converte graus da escala maior (1 a 13) em acordes diatônicos com sobrescrito real, seletor de tonalidades, armadura de clave e editor JSON integrado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

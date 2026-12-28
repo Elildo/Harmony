@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F6F5F0" />
+    <title>Harmonia Numérica — Editor de Graus e Acordes</title>
+    <meta
+      name="description"
+      content="Editor musical numérico que converte graus da escala maior (1 a 13) em acordes diatônicos com sobrescrito real, seletor de tonalidades, armadura de clave e editor JSON integrado."
+    />
+    <meta property="og:title" content="Harmonia Numérica — Editor de Graus e Acordes" />
+    <meta
+      property="og:description"
+      content="Editor musical numérico que converte graus da escala maior (1 a 13) em acordes diatônicos com sobrescrito real, seletor de tonalidades, armadura de clave e editor JSON integrado."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231E3A6D'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='system-ui,sans-serif' font-weight='700' font-size='28' fill='%23F6F5F0'%3EC%C2%B9%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/css/main.css" />
+  </head>
+  <body>
+    <header class="topbar" role="banner">
+      <div class="topbar-inner">
+        <a href="#topo" class="brand" id="topo">Harmonia Numérica</a>
+        <div class="topbar-actions">
+          <div class="sound-select-wrap">
+            <svg class="icon-sm sound-select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            </svg>
+            <label for="seletor-timbre" class="sr-only">Selecionar timbre de som</label>
+            <select id="seletor-timbre" class="sound-select" aria-label="Selecionar timbre de som"></select>
+          </div>
+          <div class="sound-select-wrap theme-select-wrap">
+            <svg class="icon-sm sound-select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <label for="seletor-tema" class="sr-only">Selecionar tema visual</label>
+            <select id="seletor-tema" class="sound-select" aria-label="Selecionar tema visual">
+              <option value="claro">Claro</option>
+              <option value="escuro">Escuro</option>
+              <option value="minimalista">Minimalista</option>
+              <option value="futurista">Futurista</option>
+              <option value="liquid-glass">Liquid Glass</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace" id="page-editor">
+      <!-- Coluna Principal Superior (Editor e Teclado de Graus no topo) -->
+      <div class="col-controls">
+        <section class="panel" aria-labelledby="titulo-editor-numerico">
+          <div class="panel-header">
+            <h1 class="panel-title" id="titulo-editor-numerico">Editor Numérico</h1>
+            <div class="header-links">
+              <button type="button" class="btn-text" id="btn-exemplo">Exemplo</button>
+              <span class="sep" aria-hidden="true">·</span>
+              <button type="button" class="btn-text" id="btn-limpar">Limpar</button>
+            </div>
+          </div>
+
+          <div class="input-wrap">
+            <span id="label-input-graus" class="sr-only">Digite a sequência de graus e modificadores separados por espaços ou quebras de linha</span>
+            <div
+              id="input-graus"
+              class="degree-input degree-rich-editor"
+              contenteditable="true"
+              role="textbox"
+              aria-multiline="true"
+              aria-labelledby="label-input-graus"
+              data-placeholder="Ex.: 1 3m 3 37"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+            ></div>
+            <p class="input-caption">Espaço encerra o acorde · Enter quebra a linha · Texto após o grau fica em sobrescrito automático</p>
+          </div>
+
+          <div class="validation-banner hidden" id="alerta-entrada" role="alert" aria-live="polite">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span id="texto-alerta-entrada"></span>
+          </div>
+
+          <div class="control-block">
+            <div class="sub-header">
+              <span class="field-label">Teclado de graus (1 a 13) e modificadores</span>
+              <span class="meta-inline" id="modo-insercao-label">Toque para adicionar</span>
+            </div>
+            <div class="keypad-grid" id="teclado-graus" role="group" aria-label="Teclado numérico de graus 1 a 13"></div>
+            <div class="modifier-row" id="barra-modificadores" role="group" aria-label="Modificadores de acorde e separadores">
+              <button type="button" class="mod-btn" data-mod="m">m</button>
+              <button type="button" class="mod-btn" data-mod="7">7</button>
+              <button type="button" class="mod-btn" data-mod="7M">7M</button>
+              <button type="button" class="mod-btn" data-mod="9">9</button>
+              <button type="button" class="mod-btn" data-mod="°">°</button>
+              <button type="button" class="mod-btn" data-mod="sus4">sus4</button>
+              <button type="button" class="mod-btn mod-btn-sep" id="btn-espaco">␣ Espaço</button>
+              <button type="button" class="mod-btn mod-btn-sep" id="btn-quebra-linha">↵ Quebra de linha</button>
+            </div>
+          </div>
+
+          <div class="control-block" id="bloco-reordenar">
+            <div class="sub-header">
+              <span class="field-label">Organizar sequência</span>
+              <span class="meta-inline" id="contagem-tokens">8 acordes</span>
+            </div>
+            <div class="sequence-tokens" id="lista-tokens-editaveis" aria-label="Graus na sequência para mover, substituir ou excluir"></div>
+            <div class="token-actions hidden" id="barra-acoes-token">
+              <span class="meta-inline" id="token-selecionado-info">Acorde selecionado</span>
+              <div class="token-btn-group">
+                <button type="button" class="btn-sm" id="btn-mover-esq" aria-label="Mover para trás">← Mover</button>
+                <button type="button" class="btn-sm" id="btn-mover-dir" aria-label="Mover para frente">Mover →</button>
+                <button type="button" class="btn-sm btn-danger-outline" id="btn-excluir-token" aria-label="Excluir acorde selecionado">Excluir</button>
+                <button type="button" class="btn-sm" id="btn-concluir-edicao">OK</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Coluna de Tonalidade (logo acima dos Acordes Convertidos), Resultados, Progresso e JSON -->
+      <div class="col-stage">
+        <section class="panel" aria-labelledby="titulo-tonalidade">
+          <div class="panel-header">
+            <h2 class="panel-title" id="titulo-tonalidade">Tonalidade e Armadura</h2>
+            <span class="meta-inline" id="resumo-armadura">C maior · 0 acidentes</span>
+          </div>
+
+          <div class="key-group">
+            <span class="field-label">Notas naturais</span>
+            <div class="key-grid-naturals" id="grid-tonalidades-naturais" role="group" aria-label="Tonalidades naturais"></div>
+          </div>
+
+          <div class="key-group">
+            <span class="field-label">Sustenidos e enarmonias em bemol</span>
+            <div class="key-grid-accidentals" id="grid-tonalidades-acidentes" role="group" aria-label="Tonalidades com acidentes e enarmonias"></div>
+          </div>
+
+          <div class="control-block">
+            <span class="field-label" id="label-preferencia">Preferência de acidentes</span>
+            <div class="segmented" role="group" aria-labelledby="label-preferencia" id="grupo-preferencia">
+              <button type="button" class="seg-btn" data-pref="automatico">Automático</button>
+              <button type="button" class="seg-btn" data-pref="sustenidos">Sustenidos (#)</button>
+              <button type="button" class="seg-btn" data-pref="bemois">Bemóis (b)</button>
+            </div>
+          </div>
+
+          <div class="scale-line" aria-live="polite">
+            <span class="meta-inline" id="texto-escala-notas">Escala: C · D · E · F · G · A · B</span>
+            <p class="hint-text hidden" id="aviso-enarmonia"></p>
+          </div>
+        </section>
+
+        <section class="panel panel-stage" aria-labelledby="titulo-acordes">
+          <div class="stage-header">
+            <div>
+              <h2 class="panel-title-lg" id="titulo-acordes">Acordes Convertidos</h2>
+              <p class="meta-inline" id="meta-resultado">7 acordes · C maior · Ordem preservada</p>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn-secondary" id="btn-tocar-sequencia">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="label-tocar-sequencia">Ouvir</span>
+              </button>
+              <div class="sound-select-wrap sound-select-mode">
+                <label for="seletor-modo-toque" class="sr-only">Como os acordes tocam</label>
+                <select id="seletor-modo-toque" class="sound-select sound-select-wide" aria-label="Como os acordes tocam"></select>
+              </div>
+              <div class="editor-bpm-wrap">
+                <label for="input-editor-bpm" class="editor-bpm-label">BPM</label>
+                <input
+                  type="number"
+                  id="input-editor-bpm"
+                  class="editor-bpm-input tabular"
+                  min="40"
+                  max="220"
+                  value="104"
+                  aria-label="Andamento da sequência em BPM"
+                />
+              </div>
+              <button
+                type="button"
+                class="btn-secondary btn-ritornelo-stage"
+                id="btn-ritornelo-sequencia"
+                title="Ativar ou limpar ritornelo (||: ... :||) na sequência"
+                aria-pressed="false"
+              >
+                ||: Ritornelo :||
+              </button>
+              <button
+                type="button"
+                class="btn-secondary btn-loop-stage"
+                id="btn-loop-sequencia"
+                title="Tocar a sequência de acordes infinitamente até parar"
+                aria-pressed="false"
+              >
+                ∞ Loop
+              </button>
+              <button type="button" class="btn-secondary" id="btn-copiar-simples">
+                Copiar sem expoentes
+              </button>
+              <button type="button" class="btn-secondary" id="btn-exportar-txt">
+                Exportar .txt
+              </button>
+              <button type="button" class="btn-primary" id="btn-copiar">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span id="label-copiar">Copiar sequência</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chords-canvas" id="area-acordes" aria-live="polite"></div>
+
+          <div class="inspector hidden" id="inspetor-acorde" aria-live="polite">
+            <div class="inspector-top">
+              <div>
+                <span class="field-label">Detalhes harmônicos do grau selecionado</span>
+                <div class="inspector-title" id="inspetor-titulo"></div>
+              </div>
+              <div class="inspector-actions">
+                <button type="button" class="btn-sm" id="btn-acorde-mover-esq" aria-label="Mover acorde convertido para trás">← Mover</button>
+                <button type="button" class="btn-sm" id="btn-acorde-mover-dir" aria-label="Mover acorde convertido para frente">Mover →</button>
+                <button type="button" class="btn-sm" id="btn-ouvir-inspetor">Ouvir acorde</button>
+                <button type="button" class="btn-text" id="btn-fechar-inspetor">Fechar</button>
+              </div>
+            </div>
+            <div class="inspector-grid">
+              <div class="inspector-item inspector-item-wide">
+                <div class="sub-header">
+                  <span class="field-label">Tempo na partitura (duração editável)</span>
+                  <div class="score-inline-toggles">
+                    <span class="meta-inline tabular" id="inspetor-tempo-info">Semínima · 1t</span>
+                    <button type="button" class="btn-sm" id="btn-inspetor-ponto" title="Ponto de aumento (×1,5)">Ponto (.)</button>
+                  </div>
+                </div>
+                <div class="ext-controls" id="inspetor-tempo-botoes" role="group" aria-label="Selecionar tempo de partitura do acorde"></div>
+              </div>
+              <div class="inspector-item inspector-item-wide">
+                <div class="sub-header">
+                  <span class="field-label">Ritornelo (repetição)</span>
+                  <div class="score-inline-toggles">
+                    <span class="meta-inline tabular" id="inspetor-ritornelo-info">Sem ritornelo</span>
+                    <button type="button" class="btn-text hidden" id="btn-ritornelo-limpar">Limpar todos</button>
+                  </div>
+                </div>
+                <div class="ext-controls" id="inspetor-ritornelo-botoes" role="group" aria-label="Configurar ritornelo neste acorde">
+                  <button type="button" class="ext-btn" id="btn-ritornelo-inicio" title="Abrir repetição neste acorde (||:)">||: Início</button>
+                  <button type="button" class="ext-btn" id="btn-ritornelo-fim" title="Fechar repetição neste acorde (:||)">:|| Fim</button>
+                  <button type="button" class="ext-btn" data-rit-reps="2" title="Repetir 2 vezes">2×</button>
+                  <button type="button" class="ext-btn" data-rit-reps="3" title="Repetir 3 vezes">3×</button>
+                  <button type="button" class="ext-btn" data-rit-reps="4" title="Repetir 4 vezes">4×</button>
+                </div>
+              </div>
+              <div class="inspector-item inspector-item-wide inspector-metronome" id="inspetor-metronomo-bloco">
+                <div class="sub-header">
+                  <span class="field-label">Metrônomo integrado</span>
+                  <div class="score-inline-toggles">
+                    <span class="meta-inline tabular" id="inspetor-metronomo-info">Moderato · 104 BPM</span>
+                    <button type="button" class="btn-text" id="btn-inspetor-tap-tempo" title="Toque no ritmo para definir o BPM">Tap Tempo</button>
+                  </div>
+                </div>
+                <div class="metro-beats-strip" id="inspetor-metronomo-beats" role="status" aria-live="off" aria-label="Indicador de tempos do compasso"></div>
+                <div class="metro-actions-row">
+                  <button
+                    type="button"
+                    class="ext-btn metro-toggle-btn"
+                    id="btn-inspetor-metronomo"
+                    aria-pressed="false"
+                    title="Ativar ou desativar cliques do metrônomo durante a reprodução da sequência"
+                  >
+                    Clique na sequência: Off
+                  </button>
+                  <button
+                    type="button"
+                    class="ext-btn metro-play-btn"
+                    id="btn-inspetor-metronomo-ouvir"
+                    aria-pressed="false"
+                    title="Tocar apenas o pulso do metrônomo para praticar este acorde no andamento"
+                  >
+                    Tocar pulso
+                  </button>
+                  <div class="metro-sig-group" id="inspetor-metronomo-compasso" role="group" aria-label="Tempos por compasso do metrônomo">
+                    <button type="button" class="ext-btn" data-metro-beats="2">2/4</button>
+                    <button type="button" class="ext-btn" data-metro-beats="3">3/4</button>
+                    <button type="button" class="ext-btn active" data-metro-beats="4">4/4</button>
+                    <button type="button" class="ext-btn" data-metro-beats="6">6/8</button>
+                  </div>
+                </div>
+                <div class="tempo-controls metro-bpm-row">
+                  <button type="button" class="btn-sm" id="btn-inspetor-bpm-menos" aria-label="Diminuir 4 BPM">−4</button>
+                  <label for="slider-inspetor-bpm" class="sr-only">Ajustar andamento em BPM</label>
+                  <input
+                    type="range"
+                    id="slider-inspetor-bpm"
+                    class="tempo-slider"
+                    min="40"
+                    max="220"
+                    value="104"
+                  />
+                  <button type="button" class="btn-sm" id="btn-inspetor-bpm-mais" aria-label="Aumentar 4 BPM">+4</button>
+                  <label for="input-inspetor-bpm" class="sr-only">Valor numérico do BPM</label>
+                  <input
+                    type="number"
+                    id="input-inspetor-bpm"
+                    class="tempo-number tabular"
+                    min="40"
+                    max="220"
+                    value="104"
+                  />
+                </div>
+              </div>
+              <div class="inspector-item inspector-item-wide">
+                <div class="sub-header">
+                  <span class="field-label">Oitava deste acorde</span>
+                  <span class="meta-inline tabular" id="inspetor-oitava-info">C4</span>
+                </div>
+                <div class="ext-controls" id="inspetor-oitava-botoes" role="group" aria-label="Selecionar oitava individual do acorde">
+                  <button type="button" class="ext-btn" data-octave="2">2ª</button>
+                  <button type="button" class="ext-btn" data-octave="3">3ª</button>
+                  <button type="button" class="ext-btn active" data-octave="4">4ª</button>
+                  <button type="button" class="ext-btn" data-octave="5">5ª</button>
+                  <button type="button" class="ext-btn" data-octave="6">6ª</button>
+                </div>
+              </div>
+              <div class="inspector-item inspector-item-wide">
+                <div class="sub-header">
+                  <span class="field-label">Oitava das notas do acorde</span>
+                  <button type="button" class="btn-text hidden" id="btn-resetar-oitavas-notas">Padrão</button>
+                </div>
+                <div class="note-octave-list" id="inspetor-notas-oitavas" role="group" aria-label="Editar oitava individual de cada nota do acorde"></div>
+              </div>
+              <div class="inspector-item inspector-item-wide">
+                <div class="sub-header">
+                  <span class="field-label">Como este acorde toca</span>
+                  <span class="meta-inline" id="inspetor-modo-toque-info">Padrão</span>
+                </div>
+                <div class="ext-controls" id="inspetor-modo-toque-botoes" role="group" aria-label="Selecionar padrão de execução deste acorde"></div>
+              </div>
+              <div class="inspector-item">
+                <span class="field-label">Função e oitava</span>
+                <span class="inspector-value" id="inspetor-funcao"></span>
+              </div>
+              <div class="inspector-item">
+                <span class="field-label">Tríade diatônica</span>
+                <span class="inspector-value tabular" id="inspetor-triade"></span>
+              </div>
+              <div class="inspector-item inspector-item-wide">
+                <span class="field-label">Extensões harmônicas (arquitetura 7ª, 9ª, 11ª, 13ª)</span>
+                <div class="ext-controls" id="inspetor-ext-botoes" role="group" aria-label="Visualizar extensão harmônica do acorde">
+                  <button type="button" class="ext-btn active" data-ext="triade">Tríade</button>
+                  <button type="button" class="ext-btn" data-ext="7a">7ª</button>
+                  <button type="button" class="ext-btn" data-ext="9a">9ª</button>
+                  <button type="button" class="ext-btn" data-ext="11a">11ª</button>
+                  <button type="button" class="ext-btn" data-ext="13a">13ª</button>
+                </div>
+                <p class="inspector-ext-result" id="inspetor-ext-resultado"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="harmony-strip">
+            <div class="sub-header">
+              <span class="field-label" id="titulo-campo-harmonico">Campo harmônico diatônico (graus 1 a 7)</span>
+              <span class="meta-inline">I · ii · iii · IV · V · vi · vii°</span>
+            </div>
+            <div class="diatonic-row" id="faixa-campo-harmonico" aria-labelledby="titulo-campo-harmonico"></div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="titulo-progresso">
+          <div class="panel-header">
+            <h2 class="panel-title" id="titulo-progresso">Progresso no Navegador</h2>
+            <span class="meta-inline" id="status-salvamento">Salvamento automático ativo</span>
+          </div>
+
+          <div class="save-bar">
+            <label for="input-nome-progresso" class="sr-only">Nome da cifra ou música para salvar</label>
+            <input
+              type="text"
+              id="input-nome-progresso"
+              class="save-name-input"
+              placeholder="Nome da cifra ou música (opcional)"
+              maxlength="60"
+              autocomplete="off"
+            />
+            <button type="button" class="btn-primary" id="btn-salvar-progresso">
+              Salvar progresso
+            </button>
+          </div>
+
+          <div class="saved-list" id="lista-progressos-salvos" aria-live="polite"></div>
+        </section>
+
+        <section class="panel panel-json" aria-labelledby="titulo-json">
+          <button
+            type="button"
+            class="json-toggle"
+            id="btn-toggle-json"
+            aria-expanded="false"
+            aria-controls="conteudo-json"
+          >
+            <span class="json-toggle-left">
+              <span class="panel-title" id="titulo-json">Editor JSON</span>
+              <span class="meta-inline" id="status-json">Sincronizado</span>
+            </span>
+            <svg class="chevron" id="icone-chevron-json" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <div class="json-body hidden" id="conteudo-json">
+            <div class="json-toolbar">
+              <button type="button" class="btn-sm" id="btn-formatar-json">Formatar</button>
+              <button type="button" class="btn-sm" id="btn-copiar-json">Copiar JSON</button>
+              <button type="button" class="btn-sm" id="btn-importar-json">Importar</button>
+              <button type="button" class="btn-sm" id="btn-exportar-json">Exportar</button>
+              <input
+                type="file"
+                id="input-arquivo-json"
+                class="sr-only"
+                accept=".json,application/json"
+              />
+            </div>
+
+            <div class="validation-banner hidden" id="alerta-json" role="alert" aria-live="polite">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+              <span id="texto-alerta-json"></span>
+            </div>
+
+            <label for="editor-json-textarea" class="sr-only">Conteúdo JSON sincronizado</label>
+            <textarea
+              id="editor-json-textarea"
+              class="json-textarea"
+              rows="14"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Página 2: Identificador de Campos Harmônicos por 3 a 5 notas -->
+    <section class="workspace hidden" id="page-identificador" aria-labelledby="titulo-identificador">
+      <div class="col-controls">
+        <section class="panel" aria-labelledby="titulo-identificador">
+          <div class="panel-header">
+            <h2 class="panel-title" id="titulo-identificador">Notas do Acorde</h2>
+            <div class="header-links">
+              <button type="button" class="btn-text" id="btn-exemplo-notas">Exemplo</button>
+              <span class="sep" aria-hidden="true">·</span>
+              <button type="button" class="btn-text" id="btn-limpar-notas">Limpar</button>
+            </div>
+          </div>
+
+          <div class="input-wrap">
+            <label for="input-notas-acorde" class="sr-only">Digite de 1 a 10 notas ou um acorde como Bdim</label>
+            <input
+              type="text"
+              id="input-notas-acorde"
+              class="degree-input"
+              placeholder="Ex.: C E G, Bb, Bdim"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <p class="input-caption">Informe de 1 a 10 notas ou acordes separados por espaço (ex.: C E G, Bb D F, Bdim)</p>
+          </div>
+
+          <div class="validation-banner hidden" id="alerta-notas" role="alert" aria-live="polite">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span id="texto-alerta-notas"></span>
+          </div>
+
+          <div class="control-block">
+            <div class="sub-header">
+              <span class="field-label">Teclado rápido de notas</span>
+              <span class="meta-inline" id="contagem-notas-digitadas">0 de 1–10</span>
+            </div>
+            <div class="note-keypad" id="teclado-notas" role="group" aria-label="Teclado de notas musicais"></div>
+            <div class="modifier-row" id="barra-modificadores-notas" role="group" aria-label="Acidentes e qualidades de acorde">
+              <button type="button" class="mod-btn" data-note-mod="b">b (Bemol)</button>
+              <button type="button" class="mod-btn" data-note-mod="#">#</button>
+              <button type="button" class="mod-btn" data-note-mod="dim">dim</button>
+              <button type="button" class="mod-btn" data-note-mod="m">m</button>
+              <button type="button" class="mod-btn" data-note-mod="7">7</button>
+              <button type="button" class="mod-btn mod-btn-sep" id="btn-espaco-notas">␣ Espaço</button>
+            </div>
+          </div>
+
+          <div class="scale-line scale-line-row" aria-live="polite">
+            <span class="meta-inline" id="resumo-acorde-identificado">Aguardando de 1 a 10 notas ou acorde válido.</span>
+            <button type="button" class="btn-sm hidden" id="btn-ouvir-notas">Ouvir</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="col-stage">
+        <section class="panel panel-stage" aria-labelledby="titulo-campos-compativeis">
+          <div class="stage-header">
+            <div>
+              <h2 class="panel-title-lg" id="titulo-campos-compativeis">Campos Harmônicos Compatíveis</h2>
+              <p class="meta-inline" id="contagem-campos-encontrados">Digite de 1 a 10 notas (ou acorde como Bdim) para ver os campos</p>
+              <div class="deg-legend" aria-label="Legenda de cores dos graus da nota no acorde">
+                <span class="deg-legend-label">Nota no acorde:</span>
+                <span class="deg-legend-item is-role-1"><span class="deg-legend-swatch" aria-hidden="true"></span>1º grau</span>
+                <span class="deg-legend-item is-role-3"><span class="deg-legend-swatch" aria-hidden="true"></span>3º grau</span>
+                <span class="deg-legend-item is-role-5"><span class="deg-legend-swatch" aria-hidden="true"></span>5º grau</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fields-list" id="lista-campos-encontrados" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Página 3: Partitura Musical -->
+    <section class="workspace hidden" id="page-partitura" aria-labelledby="titulo-partitura-pagina">
+      <div class="col-controls">
+        <!-- Configurações da Partitura: Título, Clave, Compasso, Armadura, Andamento -->
+        <section class="panel" aria-labelledby="titulo-partitura-config">
+          <div class="panel-header">
+            <h2 class="panel-title" id="titulo-partitura-config">Configurações da Partitura</h2>
+            <span class="meta-inline tabular" id="label-partitura-andamento">Moderato · 104 BPM</span>
+          </div>
+
+          <div class="score-meta-inputs">
+            <div>
+              <label for="input-partitura-titulo" class="field-label">Título da partitura</label>
+              <input
+                type="text"
+                id="input-partitura-titulo"
+                class="save-name-input"
+                placeholder="Ex.: Estudo em Dó Maior"
+                maxlength="70"
+                autocomplete="off"
+              />
+            </div>
+            <div>
+              <label for="input-partitura-compositor" class="field-label">Compositor / Arranjo</label>
+              <input
+                type="text"
+                id="input-partitura-compositor"
+                class="save-name-input"
+                placeholder="Ex.: Harmonia Numérica"
+                maxlength="50"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="control-block">
+            <span class="field-label" id="label-partitura-clave">Clave</span>
+            <div class="segmented segmented-4" id="grupo-partitura-clave" role="group" aria-labelledby="label-partitura-clave"></div>
+          </div>
+
+          <div class="control-block">
+            <span class="field-label" id="label-partitura-compasso">Fórmula de compasso</span>
+            <div class="ext-controls" id="grupo-partitura-compasso" role="group" aria-labelledby="label-partitura-compasso"></div>
+          </div>
+
+          <div class="control-block score-key-tempo-row">
+            <div>
+              <label for="select-partitura-tonalidade" class="field-label">Armadura / Tonalidade</label>
+              <select id="select-partitura-tonalidade" class="score-select"></select>
+            </div>
+            <div>
+              <span class="field-label">Metrônomo</span>
+              <button type="button" class="ext-btn score-metro-btn" id="btn-metronomo-partitura">Metrônomo: Desligado</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="sub-header">
+              <label for="range-partitura-bpm" class="field-label">Tempo (BPM)</label>
+              <button type="button" class="btn-text" id="btn-tap-tempo">Tap Tempo</button>
+            </div>
+            <div class="tempo-controls">
+              <button type="button" class="note-octave-step-btn" id="btn-bpm-menos" aria-label="Diminuir BPM">−</button>
+              <input type="range" id="range-partitura-bpm" class="tempo-slider" min="40" max="220" step="1" value="104" aria-label="Ajustar andamento em BPM" />
+              <button type="button" class="note-octave-step-btn" id="btn-bpm-mais" aria-label="Aumentar BPM">+</button>
+              <input type="number" id="input-partitura-bpm" class="tempo-number tabular" min="40" max="220" value="104" aria-label="Valor exato em BPM" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Editor de Tempo/Figura, Acorde, Notas, Dinâmica e Articulação -->
+        <section class="panel" aria-labelledby="titulo-partitura-editor">
+          <div class="panel-header">
+            <h2 class="panel-title" id="titulo-partitura-editor">Editor de Nota, Tempo e Acorde</h2>
+            <span class="meta-inline tabular" id="info-partitura-selecao">Compasso 1 · Evento 1</span>
+          </div>
+
+          <div class="control-block" style="margin-top: 0;">
+            <span class="field-label" id="label-evento-tipo">Tipo na pauta</span>
+            <div class="segmented" id="grupo-evento-tipo" role="group" aria-labelledby="label-evento-tipo">
+              <button type="button" class="seg-btn active" data-ev-type="note">Nota</button>
+              <button type="button" class="seg-btn" data-ev-type="chord">Acorde</button>
+              <button type="button" class="seg-btn" data-ev-type="rest">Pausa</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="sub-header">
+              <span class="field-label" id="label-evento-duracao">Tempo / Figura rítmica</span>
+              <div class="score-inline-toggles">
+                <button type="button" class="btn-sm" id="btn-evento-ponto" title="Ponto de aumento (×1,5)">Ponto (.)</button>
+                <button type="button" class="btn-sm" id="btn-evento-ligadura" title="Ligadura para a próxima nota">Ligadura</button>
+              </div>
+            </div>
+            <div class="ext-controls" id="grupo-evento-duracao" role="group" aria-labelledby="label-evento-duracao"></div>
+          </div>
+
+          <div id="bloco-partitura-notas-acorde">
+            <div class="control-block">
+              <label for="input-evento-cifra" class="field-label">Cifra / Acorde (aplica na pauta)</label>
+              <div class="score-chord-input-row">
+                <input
+                  type="text"
+                  id="input-evento-cifra"
+                  class="save-name-input"
+                  placeholder="Ex.: C, Am7, F7M, G7, Bdim"
+                  maxlength="20"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn-primary btn-apply-chord" id="btn-aplicar-cifra">Aplicar</button>
+              </div>
+              <div class="modifier-row" id="grupo-cifra-rapida" role="group" aria-label="Formar acorde rápido pela nota base"></div>
+            </div>
+
+            <div class="control-block">
+              <div class="sub-header">
+                <span class="field-label">Notas do evento (toque para editar altura e oitava)</span>
+                <button type="button" class="btn-text" id="btn-add-nota-evento">+ Nota</button>
+              </div>
+              <div class="score-notes-list" id="lista-notas-evento"></div>
+            </div>
+
+            <div class="control-block">
+              <div class="sub-header">
+                <span class="field-label">Teclado rápido de notas</span>
+                <div class="ext-controls score-oct-mini" id="grupo-partitura-oitava" role="group" aria-label="Oitava para inserção">
+                  <button type="button" class="ext-btn" data-ins-oct="2">2ª</button>
+                  <button type="button" class="ext-btn" data-ins-oct="3">3ª</button>
+                  <button type="button" class="ext-btn active" data-ins-oct="4">4ª</button>
+                  <button type="button" class="ext-btn" data-ins-oct="5">5ª</button>
+                  <button type="button" class="ext-btn" data-ins-oct="6">6ª</button>
+                </div>
+              </div>
+              <div class="keypad-grid score-note-pad" id="teclado-partitura-notas" role="group" aria-label="Notas musicais C a B"></div>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <span class="field-label" id="label-evento-dinamica">Dinâmica</span>
+            <div class="ext-controls" id="grupo-evento-dinamica" role="group" aria-labelledby="label-evento-dinamica"></div>
+          </div>
+
+          <div class="control-block">
+            <label for="select-evento-articulacao" class="field-label">Articulação</label>
+            <select id="select-evento-articulacao" class="score-select"></select>
+          </div>
+
+          <div class="control-block score-event-actions">
+            <button type="button" class="btn-primary" id="btn-partitura-add-evento">+ Adicionar na pauta</button>
+            <button type="button" class="btn-sm" id="btn-partitura-duplicar-evento">Duplicar</button>
+            <button type="button" class="btn-sm" id="btn-partitura-mover-esq" aria-label="Mover evento para trás">←</button>
+            <button type="button" class="btn-sm" id="btn-partitura-mover-dir" aria-label="Mover evento para frente">→</button>
+            <button type="button" class="btn-sm btn-danger-outline" id="btn-partitura-excluir-evento">Excluir</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Coluna Direita: Folha da Partitura e Barra de Compassos -->
+      <div class="col-stage">
+        <section class="panel panel-stage score-stage-panel" aria-labelledby="titulo-partitura-pagina">
+          <div class="stage-header">
+            <div>
+              <h2 class="panel-title-lg" id="titulo-partitura-pagina">Partitura Musical</h2>
+              <p class="meta-inline tabular" id="meta-partitura-resumo">4 compassos · 4/4 · Clave de Sol · 104 BPM</p>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn-primary" id="btn-tocar-partitura">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="label-tocar-partitura">Ouvir</span>
+              </button>
+              <button type="button" class="btn-secondary" id="btn-importar-do-editor">Importar do Editor</button>
+              <button type="button" class="btn-secondary" id="btn-exemplo-partitura">Exemplo</button>
+              <button type="button" class="btn-secondary" id="btn-limpar-partitura">Limpar</button>
+              <button type="button" class="btn-secondary" id="btn-exportar-svg">Exportar SVG</button>
+              <button type="button" class="btn-secondary" id="btn-imprimir-partitura">Imprimir / PDF</button>
+            </div>
+          </div>
+
+          <div class="score-measures-bar">
+            <div class="score-measures-pills" id="barra-compassos-partitura" role="group" aria-label="Compassos da partitura"></div>
+            <div class="score-measures-btns">
+              <button type="button" class="btn-sm" id="btn-partitura-add-compasso">+ Compasso</button>
+              <button type="button" class="btn-sm btn-danger-outline" id="btn-partitura-excluir-compasso">Excluir compasso</button>
+            </div>
+          </div>
+
+          <div class="score-direct-toolbar" id="barra-edicao-direta-partitura" role="region" aria-label="Edição direta da nota na partitura">
+            <div class="score-direct-header">
+              <span class="score-direct-status tabular" id="status-nota-direta-partitura">Toque numa nota da pauta para mover</span>
+              <div class="score-direct-note-nav" id="grupo-direta-nota-acorde" aria-label="Alternar nota no acorde">
+                <button type="button" class="score-direct-mini" id="btn-direta-nota-ant" title="Nota anterior do acorde" aria-label="Nota anterior do acorde">‹ Nota</button>
+                <button type="button" class="score-direct-mini" id="btn-direta-nota-prox" title="Próxima nota do acorde" aria-label="Próxima nota do acorde">Nota ›</button>
+              </div>
+            </div>
+
+            <div class="score-direct-controls">
+              <div class="score-direct-dpad" role="group" aria-label="Mover nota na partitura">
+                <button type="button" class="score-direct-btn" id="btn-direta-tras" title="Mover nota para trás (←)" aria-label="Mover nota para trás">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                  </svg>
+                  <span>Trás</span>
+                </button>
+                <button type="button" class="score-direct-btn score-direct-btn-pitch" id="btn-direta-cima" title="Subir nota na pauta (↑)" aria-label="Subir nota para cima">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <polyline points="18 15 12 9 6 15"></polyline>
+                  </svg>
+                  <span>Cima</span>
+                </button>
+                <button type="button" class="score-direct-btn score-direct-btn-pitch" id="btn-direta-baixo" title="Descer nota na pauta (↓)" aria-label="Descer nota para baixo">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                  <span>Baixo</span>
+                </button>
+                <button type="button" class="score-direct-btn" id="btn-direta-frente" title="Mover nota para frente (→)" aria-label="Mover nota para frente">
+                  <span>Frente</span>
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </button>
+              </div>
+
+              <div class="score-direct-extras" role="group" aria-label="Ações rápidas na pauta">
+                <button type="button" class="score-direct-btn score-direct-btn-acc" id="btn-direta-bemol" title="Descer 1 semitom (bemol)" aria-label="Descer meio tom">♭</button>
+                <button type="button" class="score-direct-btn score-direct-btn-acc" id="btn-direta-sust" title="Subir 1 semitom (sustenido)" aria-label="Subir meio tom">♯</button>
+                <button type="button" class="score-direct-btn" id="btn-direta-add-nota" title="Adicionar nota sobreposta neste tempo">+ Nota</button>
+                <button type="button" class="score-direct-btn" id="btn-direta-add-evento" title="Inserir nova nota após este tempo">+ Na pauta</button>
+                <button type="button" class="score-direct-btn score-direct-btn-danger" id="btn-direta-excluir" title="Excluir nota ou tempo selecionado">Excluir</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="score-sheet-paper" id="container-partitura-svg" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+
+    <nav class="fab-dock" id="nav-paginas-dock" aria-label="Alternar entre páginas do aplicativo">
+      <button type="button" class="fab-tab active" data-page-target="editor">
+        <span>Editor</span>
+      </button>
+      <button type="button" class="fab-tab" data-page-target="identificador">
+        <span>Notas</span>
+      </button>
+      <button type="button" class="fab-tab" data-page-target="partitura">
+        <span>Partitura</span>
+      </button>
+    </nav>
+
+    <script type="module" src="/src/js/app.js"></script>
+  </body>
+</html>
