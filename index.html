@@ -66,6 +66,14 @@
             </div>
           </div>
 
+          <div class="input-mode-row">
+            <span class="field-label" id="label-modo-entrada">Modo de escrita</span>
+            <div class="segmented segmented-2 input-mode-switch" id="switch-modo-entrada" role="group" aria-labelledby="label-modo-entrada">
+              <button type="button" class="seg-btn active" data-input-mode="graus" aria-pressed="true">Graus (1–7)</button>
+              <button type="button" class="seg-btn" data-input-mode="acordes" aria-pressed="false">Acordes (C–B)</button>
+            </div>
+          </div>
+
           <div class="input-wrap">
             <span id="label-input-graus" class="sr-only">Digite a sequência de graus e modificadores separados por espaços ou quebras de linha</span>
             <div
@@ -81,7 +89,7 @@
               autocapitalize="off"
               spellcheck="false"
             ></div>
-            <p class="input-caption">Espaço encerra o acorde · Enter quebra a linha · Texto após o grau fica em sobrescrito automático</p>
+            <p class="input-caption" id="editor-input-caption">Espaço fecha/converte acorde · Enter quebra linha</p>
           </div>
 
           <div class="validation-banner hidden" id="alerta-entrada" role="alert" aria-live="polite">
@@ -95,11 +103,13 @@
 
           <div class="control-block">
             <div class="sub-header">
-              <span class="field-label">Teclado de graus (1 a 13) e modificadores</span>
+              <span class="field-label">Teclado rápido</span>
               <span class="meta-inline" id="modo-insercao-label">Toque para adicionar</span>
             </div>
             <div class="keypad-grid" id="teclado-graus" role="group" aria-label="Teclado numérico de graus 1 a 13"></div>
             <div class="modifier-row" id="barra-modificadores" role="group" aria-label="Modificadores de acorde e separadores">
+              <button type="button" class="mod-btn" data-prefix="b" title="Bemolizar o grau atual (ex.: b7)">♭</button>
+              <button type="button" class="mod-btn" data-prefix="#" title="Sustenir o grau ou nota atual (ex.: 4#, F#)">♯</button>
               <button type="button" class="mod-btn" data-mod="m">m</button>
               <button type="button" class="mod-btn" data-mod="7">7</button>
               <button type="button" class="mod-btn" data-mod="7M">7M</button>
@@ -107,7 +117,7 @@
               <button type="button" class="mod-btn" data-mod="°">°</button>
               <button type="button" class="mod-btn" data-mod="sus4">sus4</button>
               <button type="button" class="mod-btn mod-btn-sep" id="btn-espaco">␣ Espaço</button>
-              <button type="button" class="mod-btn mod-btn-sep" id="btn-quebra-linha">↵ Quebra de linha</button>
+              <button type="button" class="mod-btn mod-btn-sep" id="btn-quebra-linha">↵ Linha</button>
             </div>
           </div>
 
@@ -144,14 +154,14 @@
           </div>
 
           <div class="key-group">
-            <span class="field-label">Sustenidos e enarmonias em bemol</span>
+            <span class="field-label">Acidentes e enarmonias</span>
             <div class="key-grid-accidentals" id="grid-tonalidades-acidentes" role="group" aria-label="Tonalidades com acidentes e enarmonias"></div>
           </div>
 
           <div class="control-block">
-            <span class="field-label" id="label-preferencia">Preferência de acidentes</span>
+            <span class="field-label" id="label-preferencia">Acidentes</span>
             <div class="segmented" role="group" aria-labelledby="label-preferencia" id="grupo-preferencia">
-              <button type="button" class="seg-btn" data-pref="automatico">Automático</button>
+              <button type="button" class="seg-btn" data-pref="automatico">Auto</button>
               <button type="button" class="seg-btn" data-pref="sustenidos">Sustenidos (#)</button>
               <button type="button" class="seg-btn" data-pref="bemois">Bemóis (b)</button>
             </div>
@@ -165,12 +175,49 @@
 
         <section class="panel panel-stage" aria-labelledby="titulo-acordes">
           <div class="stage-header">
-            <div>
-              <h2 class="panel-title-lg" id="titulo-acordes">Acordes Convertidos</h2>
-              <p class="meta-inline" id="meta-resultado">7 acordes · C maior · Ordem preservada</p>
+            <div class="stage-title-row">
+              <div>
+                <h2 class="panel-title-lg" id="titulo-acordes">Acordes Convertidos</h2>
+                <p class="meta-inline" id="meta-resultado">7 acordes · C maior · Ordem preservada</p>
+              </div>
+              <div class="stage-utils">
+                <button type="button" class="btn-sm" id="btn-copiar-simples" title="Copiar sem expoentes">
+                  Sem exp.
+                </button>
+                <button type="button" class="btn-sm" id="btn-exportar-txt" title="Exportar sequência em .txt">
+                  .txt
+                </button>
+                <button type="button" class="btn-secondary" id="btn-copiar">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span id="label-copiar">Copiar</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-sm"
+                  id="btn-acorde-duplicar"
+                  title="Selecione um acorde para duplicar"
+                  aria-label="Duplicar acorde selecionado"
+                  disabled
+                >
+                  Duplicar
+                </button>
+                <button
+                  type="button"
+                  class="btn-sm btn-danger-outline"
+                  id="btn-acorde-excluir"
+                  title="Selecione um acorde para excluir"
+                  aria-label="Excluir acorde selecionado"
+                  disabled
+                >
+                  Excluir
+                </button>
+              </div>
             </div>
             <div class="stage-actions">
-              <button type="button" class="btn-secondary" id="btn-tocar-sequencia">
+              <button type="button" class="btn-primary" id="btn-tocar-sequencia">
                 <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <polygon points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
@@ -199,7 +246,7 @@
                 title="Ativar ou limpar ritornelo (||: ... :||) na sequência"
                 aria-pressed="false"
               >
-                ||: Ritornelo :||
+                Ritornelo
               </button>
               <button
                 type="button"
@@ -210,19 +257,6 @@
               >
                 ∞ Loop
               </button>
-              <button type="button" class="btn-secondary" id="btn-copiar-simples">
-                Copiar sem expoentes
-              </button>
-              <button type="button" class="btn-secondary" id="btn-exportar-txt">
-                Exportar .txt
-              </button>
-              <button type="button" class="btn-primary" id="btn-copiar">
-                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                </svg>
-                <span id="label-copiar">Copiar sequência</span>
-              </button>
             </div>
           </div>
 
@@ -231,20 +265,48 @@
           <div class="inspector hidden" id="inspetor-acorde" aria-live="polite">
             <div class="inspector-top">
               <div>
-                <span class="field-label">Detalhes harmônicos do grau selecionado</span>
+                <span class="field-label">Grau selecionado</span>
                 <div class="inspector-title" id="inspetor-titulo"></div>
               </div>
               <div class="inspector-actions">
-                <button type="button" class="btn-sm" id="btn-acorde-mover-esq" aria-label="Mover acorde convertido para trás">← Mover</button>
-                <button type="button" class="btn-sm" id="btn-acorde-mover-dir" aria-label="Mover acorde convertido para frente">Mover →</button>
-                <button type="button" class="btn-sm" id="btn-ouvir-inspetor">Ouvir acorde</button>
+                <button type="button" class="btn-sm" id="btn-acorde-mover-esq" aria-label="Mover acorde convertido para trás">←</button>
+                <button type="button" class="btn-sm" id="btn-acorde-mover-dir" aria-label="Mover acorde convertido para frente">→</button>
+                <button type="button" class="btn-sm" id="btn-ouvir-inspetor">Ouvir</button>
                 <button type="button" class="btn-text" id="btn-fechar-inspetor">Fechar</button>
               </div>
             </div>
             <div class="inspector-grid">
+              <div class="inspector-item inspector-item-wide inspector-alter" id="inspetor-alteracao-bloco">
+                <div class="sub-header">
+                  <span class="field-label">Alterar acorde (mantém tom)</span>
+                  <div class="score-inline-toggles">
+                    <span class="meta-inline tabular" id="inspetor-alteracao-info">Diatônico</span>
+                    <button type="button" class="btn-text hidden" id="btn-restaurar-grau">Restaurar grau</button>
+                  </div>
+                </div>
+                <div class="alter-rows">
+                  <div class="alter-group">
+                    <span class="alter-sublabel">Fundamental</span>
+                    <div class="ext-controls alter-grid-3" id="inspetor-acidente-botoes" role="group" aria-label="Bemolizar ou sustenir a fundamental deste acorde">
+                      <button type="button" class="ext-btn alter-btn" data-acc="b">♭ Bemol</button>
+                      <button type="button" class="ext-btn alter-btn active" data-acc="">♮ Natural</button>
+                      <button type="button" class="ext-btn alter-btn" data-acc="#">♯ Sustenido</button>
+                    </div>
+                  </div>
+                  <div class="alter-group">
+                    <span class="alter-sublabel">Qualidade (ex.: Am → A)</span>
+                    <div class="ext-controls alter-grid-4" id="inspetor-qualidade-botoes" role="group" aria-label="Alterar qualidade deste acorde sem mudar a tonalidade">
+                      <button type="button" class="ext-btn alter-btn" data-qual-suffix="">Maior</button>
+                      <button type="button" class="ext-btn alter-btn" data-qual-suffix="m">Menor</button>
+                      <button type="button" class="ext-btn alter-btn" data-qual-suffix="°">Dim</button>
+                      <button type="button" class="ext-btn alter-btn" data-qual-suffix="+">Aum</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="inspector-item inspector-item-wide">
                 <div class="sub-header">
-                  <span class="field-label">Tempo na partitura (duração editável)</span>
+                  <span class="field-label">Duração</span>
                   <div class="score-inline-toggles">
                     <span class="meta-inline tabular" id="inspetor-tempo-info">Semínima · 1t</span>
                     <button type="button" class="btn-sm" id="btn-inspetor-ponto" title="Ponto de aumento (×1,5)">Ponto (.)</button>
@@ -362,7 +424,7 @@
                 <span class="inspector-value tabular" id="inspetor-triade"></span>
               </div>
               <div class="inspector-item inspector-item-wide">
-                <span class="field-label">Extensões harmônicas (arquitetura 7ª, 9ª, 11ª, 13ª)</span>
+                <span class="field-label">Extensões</span>
                 <div class="ext-controls" id="inspetor-ext-botoes" role="group" aria-label="Visualizar extensão harmônica do acorde">
                   <button type="button" class="ext-btn active" data-ext="triade">Tríade</button>
                   <button type="button" class="ext-btn" data-ext="7a">7ª</button>
@@ -377,17 +439,71 @@
 
           <div class="harmony-strip">
             <div class="sub-header">
-              <span class="field-label" id="titulo-campo-harmonico">Campo harmônico diatônico (graus 1 a 7)</span>
+              <span class="field-label" id="titulo-campo-harmonico">Campo harmônico</span>
               <span class="meta-inline">I · ii · iii · IV · V · vi · vii°</span>
             </div>
             <div class="diatonic-row" id="faixa-campo-harmonico" aria-labelledby="titulo-campo-harmonico"></div>
           </div>
         </section>
 
+        <section class="panel" id="painel-editor-dedilhado" aria-labelledby="titulo-editor-dedilhado">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" id="titulo-editor-dedilhado">Editor de Dedilhado</h2>
+              <span class="meta-inline tabular" id="dedilhado-resumo">16 cliques/ciclo · 4/4 · 104 BPM</span>
+            </div>
+            <div class="header-links">
+              <button type="button" class="btn-secondary btn-sm-inline" id="btn-dedilhado-toggle" aria-expanded="false" aria-controls="dedilhado-corpo">
+                Abrir grade
+              </button>
+            </div>
+          </div>
+
+          <div class="dedilhado-body hidden" id="dedilhado-corpo">
+            <div class="dedilhado-toolbar">
+              <div class="dedilhado-group">
+                <span class="field-label">Cliques por ciclo</span>
+                <div class="ext-controls dedilhado-steps-row" id="dedilhado-passos-botoes" role="group" aria-label="Quantidade de cliques em cada nota por ciclo do metrônomo">
+                  <button type="button" class="ext-btn" data-ded-steps="12">12</button>
+                  <button type="button" class="ext-btn active" data-ded-steps="16">16</button>
+                  <button type="button" class="ext-btn" data-ded-steps="24">24</button>
+                  <button type="button" class="ext-btn" data-ded-steps="32">32</button>
+                </div>
+              </div>
+
+              <div class="dedilhado-group dedilhado-presets-wrap">
+                <span class="field-label">Atalhos</span>
+                <div class="ext-controls dedilhado-presets-row" id="dedilhado-presets-botoes" role="group" aria-label="Padrões prontos de dedilhado">
+                  <button type="button" class="ext-btn" data-ded-preset="bossa">Bossa</button>
+                  <button type="button" class="ext-btn" data-ded-preset="arpejo">Arpejo</button>
+                  <button type="button" class="ext-btn" data-ded-preset="alternado">Alternado</button>
+                  <button type="button" class="ext-btn" data-ded-preset="preencher">Todos</button>
+                  <button type="button" class="ext-btn" data-ded-preset="limpar">Limpar</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dedilhado-actions">
+              <button type="button" class="btn-primary btn-ded-play" id="btn-dedilhado-testar" aria-pressed="false">
+                <span id="label-dedilhado-testar">▶ Testar ciclo</span>
+              </button>
+              <button type="button" class="btn-secondary" id="btn-dedilhado-usar-padrao">
+                Usar no Ouvir
+              </button>
+              <span class="meta-inline" id="dedilhado-acorde-ref">Acorde de referência: C</span>
+            </div>
+
+            <div class="dedilhado-grid-scroll" role="region" aria-label="Grade de dedilhado editável com cliques por nota">
+              <div class="dedilhado-grid" id="dedilhado-grade"></div>
+            </div>
+            <p class="input-caption">Toque na célula para ligar/desligar a nota no ciclo. Linhas fortes marcam cada tempo.</p>
+          </div>
+        </section>
+
         <section class="panel" aria-labelledby="titulo-progresso">
           <div class="panel-header">
-            <h2 class="panel-title" id="titulo-progresso">Progresso no Navegador</h2>
-            <span class="meta-inline" id="status-salvamento">Salvamento automático ativo</span>
+            <h2 class="panel-title" id="titulo-progresso">Progresso salvo</h2>
+            <span class="meta-inline" id="status-salvamento">Auto-save ativo</span>
           </div>
 
           <div class="save-bar">

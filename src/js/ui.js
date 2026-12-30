@@ -7,17 +7,21 @@
 import {
   OITAVA_PADRAO,
   TODAS_TONALIDADES,
+  alterarNotaCromaticamente,
   analisarNotasEntrada,
   aplicarExtensaoAoAcorde,
   calcularFrequenciasDoAcorde,
+  converterCifraAcordeParaTokenGrau,
   converterLinhasTokens,
   encontrarCamposHarmonicosPorNotas,
   gerarCampoHarmonicoCompleto,
   normalizarDeltaOitavaNota,
   normalizarListaOitavasNotas,
   normalizarOitava,
+  obterEstruturaDiatonicaDoGrau,
   obterFrequenciasExtensaoInspetor,
   obterFrequenciasNotasEntrada,
+  resolverContextoTonal,
   textoParaSobrescritoUnicode
 } from './musicTheory.js';
 import {
@@ -25,6 +29,7 @@ import {
   TIMBRES_DISPONIVEIS,
   atualizarMetronomoLivre,
   audioSequenciaAtiva,
+  definirDedilhadoPersonalizado,
   definirModoToquePadrao,
   definirTimbre,
   expandirItensComRitornelo,
@@ -34,6 +39,7 @@ import {
   obterRotuloModoToque,
   pararAudio,
   pararMetronomoLivre,
+  tocarCicloDedilhado,
   tocarFrequencias,
   tocarSequenciaAcordes
 } from './audio.js';
@@ -45,12 +51,17 @@ import {
   validarEInterpretarJson
 } from './jsonSync.js';
 import {
+  alternarPrefixoAcidenteNoUltimoToken,
   analisarEntradaMultilinha,
+  analisarToken,
   anexarModificadorAoUltimoToken,
   apagarUltimoCaractere,
+  aplicarPrefixoAcidenteAoToken,
   dividirTokenParaEditor,
+  duplicarTokenPorIndice,
   inserirGrauNoTexto,
   inserirSeparadorNoTexto,
+  montarTokenAcorde,
   moverToken,
   moverTokenParaPosicao,
   removerTokenPorIndice,
@@ -62,8 +73,11 @@ import {
 } from './score.js';
 import {
   carregarProgressosSalvos,
+  criarDedilhadoPadrao,
   normalizarBpmEditor,
   normalizarCompassoEditor,
+  normalizarDedilhadoStorage,
+  normalizarModoEntradaEditor,
   normalizarRitorneloAcorde,
   normalizarTema,
   normalizarTempoAcorde,
@@ -535,6 +549,7 @@ export function iniciarInterface(estadoInicial) {
   const state = {
     tonalidade: estadoInicial.tonalidade,
     preferenciaAcidentes: estadoInicial.preferenciaAcidentes,
+    modoEntradaEditor: normalizarModoEntradaEditor(estadoInicial.modoEntradaEditor),
     entradaTexto: estadoInicial.entradaTexto,
     oitavasPorIndice: Array.isArray(estadoInicial.oitavasPorIndice)
       ? estadoInicial.oitavasPorIndice.map((o) => normalizarOitava(o))
@@ -560,6 +575,9 @@ export function iniciarInterface(estadoInicial) {
     tema: normalizarTema(estadoInicial.tema),
     timbre: estadoInicial.timbre || 'piano',
     modoToquePadrao: estadoInicial.modoToquePadrao || 'junto',
+    dedilhadoPersonalizado: normalizarDedilhadoStorage(estadoInicial.dedilhadoPersonalizado),
+    dedilhadoEditorAberto: estadoInicial.modoToquePadrao === 'personalizado',
+    dedilhadoTestando: false,
     paginaAtiva: estadoInicial.paginaAtiva || 'editor',
     notasEntrada: estadoInicial.notasEntrada ?? 'C E G',
     partitura: estadoInicial.partitura || null,
@@ -602,6 +620,8 @@ export function iniciarInterface(estadoInicial) {
     textoEscalaNotas: document.getElementById('texto-escala-notas'),
     avisoEnarmonia: document.getElementById('aviso-enarmonia'),
 
+    switchModoEntrada: document.getElementById('switch-modo-entrada'),
+    editorInputCaption: document.getElementById('editor-input-caption'),
     inputGraus: document.getElementById('input-graus'),
     btnExemplo: document.getElementById('btn-exemplo'),
     btnLimpar: document.getElementById('btn-limpar'),
@@ -637,10 +657,26 @@ export function iniciarInterface(estadoInicial) {
     statusSalvamento: document.getElementById('status-salvamento'),
     listaProgressosSalvos: document.getElementById('lista-progressos-salvos'),
 
+    painelEditorDedilhado: document.getElementById('painel-editor-dedilhado'),
+    dedilhadoResumo: document.getElementById('dedilhado-resumo'),
+    btnDedilhadoToggle: document.getElementById('btn-dedilhado-toggle'),
+    dedilhadoCorpo: document.getElementById('dedilhado-corpo'),
+    dedilhadoPassosBotoes: document.getElementById('dedilhado-passos-botoes'),
+    dedilhadoPresetsBotoes: document.getElementById('dedilhado-presets-botoes'),
+    btnDedilhadoTestar: document.getElementById('btn-dedilhado-testar'),
+    labelDedilhadoTestar: document.getElementById('label-dedilhado-testar'),
+    btnDedilhadoUsarPadrao: document.getElementById('btn-dedilhado-usar-padrao'),
+    dedilhadoAcordeRef: document.getElementById('dedilhado-acorde-ref'),
+    dedilhadoGrade: document.getElementById('dedilhado-grade'),
+
     inspetor: document.getElementById('inspetor-acorde'),
     inspetorTitulo: document.getElementById('inspetor-titulo'),
     inspetorFuncao: document.getElementById('inspetor-funcao'),
     inspetorTriade: document.getElementById('inspetor-triade'),
+    inspetorAlteracaoInfo: document.getElementById('inspetor-alteracao-info'),
+    btnRestaurarGrau: document.getElementById('btn-restaurar-grau'),
+    inspetorAcidenteBotoes: document.getElementById('inspetor-acidente-botoes'),
+    inspetorQualidadeBotoes: document.getElementById('inspetor-qualidade-botoes'),
     inspetorTempoInfo: document.getElementById('inspetor-tempo-info'),
     inspetorTempoBotoes: document.getElementById('inspetor-tempo-botoes'),
     btnInspetorPonto: document.getElementById('btn-inspetor-ponto'),
@@ -661,6 +697,8 @@ export function iniciarInterface(estadoInicial) {
     inputInspetorBpm: document.getElementById('input-inspetor-bpm'),
     btnAcordeMoverEsq: document.getElementById('btn-acorde-mover-esq'),
     btnAcordeMoverDir: document.getElementById('btn-acorde-mover-dir'),
+    btnAcordeDuplicar: document.getElementById('btn-acorde-duplicar'),
+    btnAcordeExcluir: document.getElementById('btn-acorde-excluir'),
     inspetorOitavaBotoes: document.getElementById('inspetor-oitava-botoes'),
     inspetorOitavaInfo: document.getElementById('inspetor-oitava-info'),
     inspetorNotasOitavas: document.getElementById('inspetor-notas-oitavas'),
@@ -858,29 +896,195 @@ export function iniciarInterface(estadoInicial) {
     });
   }
 
-  function construirTecladoGraus() {
-    el.tecladoGraus.innerHTML = '';
-    for (let g = 1; g <= 13; g += 1) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = g > 7 ? 'pad-btn pad-btn-ext' : 'pad-btn';
-      btn.textContent = String(g);
-      btn.setAttribute('aria-label', `Grau ${g}`);
-      btn.addEventListener('click', () => {
-        if (state.tokenSelecionadoIndex !== null) {
-          state.entradaTexto = substituirTokenPorIndice(
-            state.entradaTexto,
-            state.tokenSelecionadoIndex,
-            g
-          );
-          state.tokenSelecionadoIndex = null;
+  function obterContextoTonalAtivo() {
+    return resolverContextoTonal(state.tonalidade, state.preferenciaAcidentes);
+  }
+
+  /**
+   * Converte cifras de acordes/notas (ex.: E7 em A -> 57) para tokens de grau no texto.
+   * Quando apenasFinalizados = true, só converte tokens seguidos por separador
+   * (ou somente por espaço/tab quando somenteEspaco = true).
+   */
+  function converterTextoAcordesEmGraus(texto, opcoes = {}) {
+    const {
+      apenasFinalizados = true,
+      somenteEspaco = false,
+      caretOffset = null
+    } = opcoes;
+    const original = typeof texto === 'string' ? texto : '';
+    if (!original) {
+      return { texto: original, caretOffset, alterou: false };
+    }
+
+    const contexto = obterContextoTonalAtivo();
+    let novoTexto = '';
+    let cursorNovo = caretOffset;
+    let deltaAcumulado = 0;
+    let alterou = false;
+    let ultimoFim = 0;
+
+    const regex = /(\S+)(\s*)/g;
+    let match = regex.exec(original);
+    while (match !== null) {
+      const inicioToken = match.index;
+      if (inicioToken > ultimoFim) {
+        novoTexto += original.slice(ultimoFim, inicioToken);
+      }
+
+      const bruto = match[1];
+      const espacos = match[2] || '';
+      const fimToken = inicioToken + bruto.length;
+      const finalizado = somenteEspaco
+        ? /[ \t\u00A0]/.test(espacos)
+        : espacos.length > 0;
+
+      let substituido = bruto;
+      if (!apenasFinalizados || finalizado) {
+        const grauConvertido = state.modoEntradaEditor === 'acordes'
+          ? converterCifraAcordeParaTokenGrau(bruto, contexto)
+          : null;
+        if (grauConvertido) {
+          const analisado = analisarToken(grauConvertido);
+          if (analisado && analisado.valido) {
+            substituido = grauConvertido;
+            alterou = true;
+          }
         } else {
-          state.entradaTexto = inserirGrauNoTexto(state.entradaTexto, g);
+          // Normaliza '#' antes do número (ex.: #6m -> 6#m, #4 -> 4#, 1/#4 -> 1/4#)
+          const analisadoGrau = analisarToken(bruto);
+          if (
+            analisadoGrau &&
+            analisadoGrau.valido &&
+            (analisadoGrau.alteracaoGrau === '#' ||
+              (analisadoGrau.baixo && analisadoGrau.baixo.tipo === 'grau' && analisadoGrau.baixo.alteracao === '#'))
+          ) {
+            const normalizado = montarTokenAcorde({
+              alteracaoGrau: analisadoGrau.alteracaoGrau,
+              grau: analisadoGrau.grau,
+              sufixoQualidade: analisadoGrau.sufixoQualidade,
+              extensao: analisadoGrau.extensao,
+              baixo: analisadoGrau.baixo
+            });
+            if (normalizado !== bruto) {
+              substituido = normalizado;
+              alterou = true;
+            }
+          }
         }
-        renderizarEditorSemTecladoVirtual(state.entradaTexto);
-        sincronizarTudo();
+      }
+
+      if (cursorNovo !== null && substituido !== bruto) {
+        const diff = substituido.length - bruto.length;
+        if (caretOffset >= fimToken) {
+          deltaAcumulado += diff;
+        } else if (caretOffset > inicioToken) {
+          const relativo = Math.min(caretOffset - inicioToken, substituido.length);
+          cursorNovo = inicioToken + deltaAcumulado + relativo;
+        }
+      }
+
+      novoTexto += substituido + espacos;
+      ultimoFim = fimToken + espacos.length;
+      match = regex.exec(original);
+    }
+
+    if (ultimoFim < original.length) {
+      novoTexto += original.slice(ultimoFim);
+    }
+
+    if (caretOffset !== null && alterou) {
+      const ajustado = cursorNovo === caretOffset ? caretOffset + deltaAcumulado : cursorNovo;
+      cursorNovo = Math.max(0, Math.min(novoTexto.length, ajustado));
+    }
+
+    return { texto: novoTexto, caretOffset: cursorNovo, alterou };
+  }
+
+  function aplicarModoEntradaEditor() {
+    const ehAcordes = state.modoEntradaEditor === 'acordes';
+
+    if (el.switchModoEntrada) {
+      el.switchModoEntrada.querySelectorAll('.seg-btn[data-input-mode]').forEach((btn) => {
+        const ativo = btn.dataset.inputMode === state.modoEntradaEditor;
+        btn.classList.toggle('active', ativo);
+        btn.setAttribute('aria-pressed', String(ativo));
       });
-      el.tecladoGraus.appendChild(btn);
+    }
+
+    if (el.inputGraus) {
+      el.inputGraus.dataset.placeholder = ehAcordes
+        ? 'Ex.: C Dm Em F ou E7'
+        : 'Ex.: 1 3m 3 37';
+    }
+
+    if (el.editorInputCaption) {
+      el.editorInputCaption.textContent = ehAcordes
+        ? 'Digite acordes/notas (ex.: E7 em A) · Ao dar espaço, converte para graus (5⁷) no editor'
+        : 'Espaço encerra o acorde · Enter quebra a linha · Texto após o grau fica em sobrescrito automático';
+    }
+
+    construirTecladoGraus();
+  }
+
+  function construirTecladoGraus() {
+    if (!el.tecladoGraus) return;
+    const ehAcordes = state.modoEntradaEditor === 'acordes';
+    el.tecladoGraus.classList.toggle('is-chords-mode', ehAcordes);
+    el.tecladoGraus.setAttribute(
+      'aria-label',
+      ehAcordes
+        ? 'Teclado de notas fundamentais de C a B'
+        : 'Teclado numérico de graus 1 a 13'
+    );
+    el.tecladoGraus.innerHTML = '';
+
+    if (ehAcordes) {
+      const notas = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+      notas.forEach((nota) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pad-btn pad-btn-note';
+        btn.textContent = nota;
+        btn.setAttribute('aria-label', `Nota ou acorde ${nota}`);
+        btn.addEventListener('click', () => {
+          if (state.tokenSelecionadoIndex !== null) {
+            state.entradaTexto = substituirTokenPorIndice(
+              state.entradaTexto,
+              state.tokenSelecionadoIndex,
+              nota
+            );
+            state.tokenSelecionadoIndex = null;
+          } else {
+            state.entradaTexto = inserirGrauNoTexto(state.entradaTexto, nota);
+          }
+          renderizarEditorSemTecladoVirtual(state.entradaTexto);
+          sincronizarTudo();
+        });
+        el.tecladoGraus.appendChild(btn);
+      });
+    } else {
+      for (let g = 1; g <= 13; g += 1) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = g > 7 ? 'pad-btn pad-btn-ext' : 'pad-btn';
+        btn.textContent = String(g);
+        btn.setAttribute('aria-label', `Grau ${g}`);
+        btn.addEventListener('click', () => {
+          if (state.tokenSelecionadoIndex !== null) {
+            state.entradaTexto = substituirTokenPorIndice(
+              state.entradaTexto,
+              state.tokenSelecionadoIndex,
+              g
+            );
+            state.tokenSelecionadoIndex = null;
+          } else {
+            state.entradaTexto = inserirGrauNoTexto(state.entradaTexto, g);
+          }
+          renderizarEditorSemTecladoVirtual(state.entradaTexto);
+          sincronizarTudo();
+        });
+        el.tecladoGraus.appendChild(btn);
+      }
     }
 
     const btnApagar = document.createElement('button');
@@ -948,12 +1152,29 @@ export function iniciarInterface(estadoInicial) {
     ) {
       state.acordeInspecionadoIndex = null;
       el.inspetor.classList.add('hidden');
+      if (el.btnAcordeDuplicar) {
+        el.btnAcordeDuplicar.disabled = true;
+        el.btnAcordeDuplicar.title = 'Selecione um acorde para duplicar';
+      }
+      if (el.btnAcordeExcluir) {
+        el.btnAcordeExcluir.disabled = true;
+        el.btnAcordeExcluir.title = 'Selecione um acorde para excluir';
+      }
       return;
     }
 
     const idx = state.acordeInspecionadoIndex;
     const item = acordes[idx];
     el.inspetor.classList.remove('hidden');
+
+    if (el.btnAcordeDuplicar) {
+      el.btnAcordeDuplicar.disabled = false;
+      el.btnAcordeDuplicar.title = `Duplicar ${item.acorde} logo após`;
+    }
+    if (el.btnAcordeExcluir) {
+      el.btnAcordeExcluir.disabled = false;
+      el.btnAcordeExcluir.title = `Excluir ${item.acorde}`;
+    }
 
     const oitavaAcorde = normalizarOitava(item.oitavaAudio);
     el.inspetorTitulo.textContent = `${item.acorde} (entrada: "${item.token}")`;
@@ -965,6 +1186,54 @@ export function iniciarInterface(estadoInicial) {
     }
     if (el.btnAcordeMoverDir) {
       el.btnAcordeMoverDir.disabled = idx >= acordes.length - 1;
+    }
+
+    const tokValido = ultimaAnalise && ultimaAnalise.tokensValidosPlanos
+      ? ultimaAnalise.tokensValidosPlanos[idx]
+      : null;
+    const ctxTonal = ultimoResultadoConversao ? ultimoResultadoConversao.contexto : null;
+    const estruturaDiat = obterEstruturaDiatonicaDoGrau(item.grau);
+    const accAtual = tokValido ? (tokValido.alteracaoGrau || '') : '';
+    const qualSufixoAtual = tokValido ? (tokValido.sufixoQualidade || '') : (item.sufixoQualidade || '');
+    const estaAlterado = Boolean(accAtual) || item.qualidade !== estruturaDiat.qualidade;
+    const notaNaturalEscala = ctxTonal ? ctxTonal.escalaNotas[(item.grau - 1) % 7] : null;
+    const extSob = item.extensaoSobrescrito || '';
+
+    if (el.inspetorAlteracaoInfo) {
+      if (!estaAlterado) {
+        el.inspetorAlteracaoInfo.textContent = 'Diatônico';
+      } else {
+        const partes = [];
+        if (accAtual === '#') partes.push('Sustenido (#)');
+        else if (accAtual === 'b') partes.push('Bemolizado (b)');
+        if (item.qualidade !== estruturaDiat.qualidade) {
+          partes.push(item.qualidade.charAt(0).toUpperCase() + item.qualidade.slice(1));
+        }
+        el.inspetorAlteracaoInfo.textContent = `Fora do campo · ${partes.join(' · ')}`;
+      }
+    }
+    if (el.btnRestaurarGrau) {
+      el.btnRestaurarGrau.classList.toggle('hidden', !estaAlterado);
+    }
+    if (el.inspetorAcidenteBotoes && notaNaturalEscala && ctxTonal) {
+      const simbolosAcc = { b: '♭', '': '♮', '#': '♯' };
+      el.inspetorAcidenteBotoes.querySelectorAll('.ext-btn[data-acc]').forEach((btn) => {
+        const acc = btn.dataset.acc || '';
+        btn.classList.toggle('active', acc === accAtual);
+        const notaPrev = acc
+          ? alterarNotaCromaticamente(notaNaturalEscala, acc, ctxTonal.preferencia)
+          : notaNaturalEscala.nota;
+        btn.textContent = `${simbolosAcc[acc]} ${notaPrev}${qualSufixoAtual}${extSob}`;
+      });
+    }
+    if (el.inspetorQualidadeBotoes) {
+      const rotulosQual = { '': 'Maior', m: 'Menor', '°': 'Dim', '+': 'Aum' };
+      el.inspetorQualidadeBotoes.querySelectorAll('.ext-btn[data-qual-suffix]').forEach((btn) => {
+        const suf = btn.dataset.qualSuffix || '';
+        const ativo = suf === qualSufixoAtual || (suf === '°' && qualSufixoAtual === 'ø');
+        btn.classList.toggle('active', ativo);
+        btn.textContent = `${rotulosQual[suf]} · ${item.fundamental}${suf}`;
+      });
     }
 
     const tempoAtual = normalizarTempoAcorde(state.temposPorIndice[idx]);
@@ -1182,10 +1451,11 @@ export function iniciarInterface(estadoInicial) {
       }
 
       linha.tokens.forEach((tok) => {
+        const ehPreviaAcordeValido = Boolean(tok.previaAcordeValido);
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'seq-chip';
-        if (!tok.valido) chip.classList.add('invalid');
+        if (!tok.valido && !ehPreviaAcordeValido) chip.classList.add('invalid');
         if (state.tokenSelecionadoIndex === tok.indiceGlobal) chip.classList.add('selected');
         preencherTokenComSobrescrito(chip, tok.bruto);
         chip.setAttribute('aria-label', `Linha ${tok.numeroLinha}, acorde ${tok.bruto}`);
@@ -1199,16 +1469,21 @@ export function iniciarInterface(estadoInicial) {
       });
     });
 
+    const ehAcordes = state.modoEntradaEditor === 'acordes';
     if (state.tokenSelecionadoIndex !== null) {
       const sel = tokensPlanos[state.tokenSelecionadoIndex];
       el.barraAcoesToken.classList.remove('hidden');
       el.tokenSelecionadoInfo.textContent = `Linha ${sel.numeroLinha} · "${sel.bruto}"`;
-      el.modoInsercaoLabel.textContent = `Toque em 1–13 para substituir "${sel.bruto}"`;
+      el.modoInsercaoLabel.textContent = ehAcordes
+        ? `Toque em C–B para substituir "${sel.bruto}"`
+        : `Toque em 1–13 para substituir "${sel.bruto}"`;
       el.btnMoverEsq.disabled = state.tokenSelecionadoIndex === 0;
       el.btnMoverDir.disabled = state.tokenSelecionadoIndex === tokensPlanos.length - 1;
     } else {
       el.barraAcoesToken.classList.add('hidden');
-      el.modoInsercaoLabel.textContent = 'Toque para adicionar';
+      el.modoInsercaoLabel.textContent = ehAcordes
+        ? 'Modo acordes · espaço converte'
+        : 'Toque para adicionar';
     }
   }
 
@@ -1223,7 +1498,69 @@ export function iniciarInterface(estadoInicial) {
       btn.classList.toggle('active', btn.dataset.pref === state.preferenciaAcidentes);
     });
 
-    const analise = analisarEntradaMultilinha(state.entradaTexto);
+    const analiseBruta = analisarEntradaMultilinha(state.entradaTexto);
+    const ehModoAcordes = state.modoEntradaEditor === 'acordes';
+    const contextoPreview = ehModoAcordes ? obterContextoTonalAtivo() : null;
+
+    let analise = analiseBruta;
+    let linhasParaConversao = analiseBruta.linhas;
+
+    if (ehModoAcordes) {
+      const tokensValidosPlanosPreview = [];
+      const invalidosPreview = [];
+      const tokensPlanosPreview = [];
+
+      const linhasPreview = analiseBruta.linhas.map((linha) => {
+        const tokensLinha = [];
+        const tokensValidosLinha = [];
+
+        linha.tokens.forEach((tok) => {
+          if (tok.valido) {
+            tokensLinha.push(tok);
+            tokensValidosLinha.push(tok);
+            tokensPlanosPreview.push(tok);
+            tokensValidosPlanosPreview.push(tok);
+            return;
+          }
+
+          const tokenGrau = converterCifraAcordeParaTokenGrau(tok.bruto, contextoPreview);
+          const convertido = tokenGrau ? analisarToken(tokenGrau) : null;
+          if (convertido && convertido.valido) {
+            const tokChip = { ...tok, previaAcordeValido: true };
+            const tokConv = {
+              ...convertido,
+              indiceGlobal: tok.indiceGlobal,
+              numeroLinha: tok.numeroLinha
+            };
+            tokensLinha.push(tokChip);
+            tokensValidosLinha.push(tokConv);
+            tokensPlanosPreview.push(tokChip);
+            tokensValidosPlanosPreview.push(tokConv);
+            return;
+          }
+
+          tokensLinha.push(tok);
+          tokensPlanosPreview.push(tok);
+          invalidosPreview.push(tok);
+        });
+
+        return {
+          numeroLinha: linha.numeroLinha,
+          tokens: tokensLinha,
+          tokensValidos: tokensValidosLinha
+        };
+      });
+
+      linhasParaConversao = linhasPreview;
+      analise = {
+        linhas: linhasPreview,
+        tokensPlanos: tokensPlanosPreview,
+        tokensValidosPlanos: tokensValidosPlanosPreview,
+        invalidos: invalidosPreview,
+        valido: invalidosPreview.length === 0
+      };
+    }
+
     ultimaAnalise = analise;
     const totalValidos = analise.tokensValidosPlanos.length;
     state.oitavasPorIndice = Array.from({ length: totalValidos }, (_, idx) =>
@@ -1247,7 +1584,7 @@ export function iniciarInterface(estadoInicial) {
     atualizarUiMetronomoInspetor();
 
     const conversao = converterLinhasTokens(
-      analise.linhas,
+      linhasParaConversao,
       state.tonalidade,
       state.preferenciaAcidentes,
       state.oitavasPorIndice,
@@ -1255,6 +1592,7 @@ export function iniciarInterface(estadoInicial) {
       state.ritornelosPorIndice
     );
     ultimoResultadoConversao = conversao;
+    renderizarEditorDedilhado();
 
     el.resumoArmadura.textContent = formatarTextoArmadura(conversao.contexto);
     el.textoEscalaNotas.textContent = `Escala: ${conversao.contexto.escalaNotas.map((n) => n.nota).join(' · ')}`;
@@ -1267,7 +1605,9 @@ export function iniciarInterface(estadoInicial) {
 
     if (!analise.valido) {
       const listaInvalidos = analise.invalidos.map((item) => item.bruto).join(', ');
-      el.textoAlertaEntrada.textContent = `Tokens inválidos ignorados: ${listaInvalidos}. Use grau de 1 a 13 com modificadores opcionais (ex.: 3, 3m, 37, 17M, 7°) separados por espaços.`;
+      el.textoAlertaEntrada.textContent = ehModoAcordes
+        ? `Tokens inválidos ignorados: ${listaInvalidos}. Use acordes/notas (ex.: C, Dm, Em, F, E7, F#m7, Bb) ou graus de 1 a 13.`
+        : `Tokens inválidos ignorados: ${listaInvalidos}. Use grau de 1 a 13 com modificadores opcionais (ex.: 3, 3m, 37, 17M, 7°) separados por espaços.`;
       el.alertaEntrada.classList.remove('hidden');
       el.inputGraus.classList.add('has-error');
     } else {
@@ -1343,6 +1683,9 @@ export function iniciarInterface(estadoInicial) {
             if (item.oitavaAudio !== OITAVA_PADRAO || modoIndividual || temNotaEditada) {
               cardWrap.classList.add('has-custom-octave');
             }
+            if (!item.ehDiatonicoNatural) {
+              cardWrap.classList.add('is-altered');
+            }
             if (ritAcorde.inicio) {
               cardWrap.classList.add('has-ritornelo-start');
             }
@@ -1357,12 +1700,16 @@ export function iniciarInterface(estadoInicial) {
             const ritAria = ritAcorde.inicio || ritAcorde.fim
               ? `, ${obterResumoRitornelo(ritAcorde)}`
               : '';
-            mainBtn.setAttribute('aria-label', `${item.acorde}, tempo ${obterRotuloCompletoTempo(tempoAcorde)}, oitava ${item.oitavaAudio}, grau ${item.grau}${ritAria}. Clique para ouvir, mover ou editar`);
+            const altAria = !item.ehDiatonicoNatural ? ', fora do campo harmônico' : '';
+            mainBtn.setAttribute('aria-label', `${item.acorde}, tempo ${obterRotuloCompletoTempo(tempoAcorde)}, oitava ${item.oitavaAudio}, grau ${item.grau}${altAria}${ritAria}. Clique para ouvir, mover ou editar`);
             mainBtn.appendChild(criarElementoSimboloAcorde(item));
 
             const legenda = document.createElement('span');
             legenda.className = 'chord-quality-caption';
             const partesLegenda = [`${item.grau}º`, `Oit.${item.oitavaAudio}`];
+            if (!item.ehDiatonicoNatural) {
+              partesLegenda.push('Alt.');
+            }
             if (temNotaEditada) {
               partesLegenda.push('Voicing');
             }
@@ -1974,10 +2321,32 @@ export function iniciarInterface(estadoInicial) {
     salvarEstadoLocal(state);
   }
 
-  function processarEntradaDoEditorRico() {
+  function processarEntradaDoEditorRico(evento = null) {
     const { texto, caretOffset } = extrairTextoECursor(el.inputGraus);
-    state.entradaTexto = texto;
-    renderizarEditorRico(el.inputGraus, texto, caretOffset);
+    let textoFinal = texto;
+    let cursorFinal = caretOffset;
+
+    const digitouEspaco = Boolean(
+      evento &&
+      evento.inputType === 'insertText' &&
+      typeof evento.data === 'string' &&
+      /[ \t\u00A0]$/.test(evento.data)
+    );
+
+    if (digitouEspaco) {
+      const convertido = converterTextoAcordesEmGraus(texto, {
+        apenasFinalizados: true,
+        somenteEspaco: true,
+        caretOffset
+      });
+      if (convertido.alterou) {
+        textoFinal = convertido.texto;
+        cursorFinal = convertido.caretOffset;
+      }
+    }
+
+    state.entradaTexto = textoFinal;
+    renderizarEditorRico(el.inputGraus, textoFinal, cursorFinal);
     sincronizarTudo();
   }
 
@@ -2005,6 +2374,250 @@ export function iniciarInterface(estadoInicial) {
     });
     state.modoToquePadrao = definirModoToquePadrao(state.modoToquePadrao);
     el.seletorModoToque.value = state.modoToquePadrao;
+  }
+
+  function obterAcordeReferenciaDedilhado() {
+    if (ultimoResultadoConversao && ultimoResultadoConversao.acordes.length > 0) {
+      const idx = state.acordeInspecionadoIndex !== null &&
+        ultimoResultadoConversao.acordes[state.acordeInspecionadoIndex]
+        ? state.acordeInspecionadoIndex
+        : 0;
+      return ultimoResultadoConversao.acordes[idx];
+    }
+    return {
+      acordeSimples: 'C',
+      frequencias: [261.63, 329.63, 392.0, 523.25],
+      notasDetalhadas: [
+        { nota: 'C', oitava: 4, papel: '1ª', frequencia: 261.63 },
+        { nota: 'E', oitava: 4, papel: '3ª', frequencia: 329.63 },
+        { nota: 'G', oitava: 4, papel: '5ª', frequencia: 392.0 },
+        { nota: 'C', oitava: 5, papel: '8ª', frequencia: 523.25 }
+      ]
+    };
+  }
+
+  function obterLinhasNotasDedilhado(acordeRef) {
+    const baseFreqs = [...(acordeRef && acordeRef.frequencias ? acordeRef.frequencias : [261.63, 329.63, 392.0])]
+      .filter((f) => Number.isFinite(f) && f > 0)
+      .sort((a, b) => a - b);
+    const f0 = baseFreqs[0] || 261.63;
+    const detalhes = Array.isArray(acordeRef && acordeRef.notasDetalhadas)
+      ? acordeRef.notasDetalhadas
+      : [];
+    const papeisFallback = ['1ª', '3ª', '5ª', '8ª'];
+    const freqsFallback = [f0, baseFreqs[1] || f0 * 1.25, baseFreqs[2] || f0 * 1.5, baseFreqs[3] || f0 * 2];
+
+    return [0, 1, 2, 3].map((row) => {
+      const det = detalhes[row];
+      if (det && det.nota) {
+        return {
+          nome: `${papeisFallback[row]} · ${det.nota}${det.oitava ?? ''}`,
+          frequencia: Number(det.frequencia) || freqsFallback[row]
+        };
+      }
+      if (row === 3 && detalhes[0] && detalhes[0].nota) {
+        const oit = Number.isFinite(Number(detalhes[0].oitava)) ? Number(detalhes[0].oitava) + 1 : '';
+        return {
+          nome: `8ª · ${detalhes[0].nota}${oit}`,
+          frequencia: freqsFallback[row]
+        };
+      }
+      return {
+        nome: `${papeisFallback[row]} grau`,
+        frequencia: freqsFallback[row]
+      };
+    });
+  }
+
+  function gerarPresetDedilhado(preset, passos) {
+    const n = [12, 16, 24, 32].includes(Number(passos)) ? Number(passos) : 16;
+    const notas = Array.from({ length: 4 }, () => Array(n).fill(false));
+    if (preset === 'bossa') {
+      return criarDedilhadoPadrao(n);
+    }
+    if (preset === 'arpejo') {
+      const seq = [0, 1, 2, 3, 2, 1];
+      for (let s = 0; s < n; s += 1) {
+        notas[seq[s % seq.length]][s] = true;
+      }
+      return { passosPorCiclo: n, notas };
+    }
+    if (preset === 'alternado') {
+      for (let s = 0; s < n; s += 1) {
+        if (s % 4 === 0) notas[0][s] = true;
+        else if (s % 4 === 2) notas[2][s] = true;
+        else {
+          notas[1][s] = true;
+          notas[3][s] = true;
+        }
+      }
+      return { passosPorCiclo: n, notas };
+    }
+    if (preset === 'preencher') {
+      return {
+        passosPorCiclo: n,
+        notas: Array.from({ length: 4 }, () => Array(n).fill(true))
+      };
+    }
+    // limpar
+    return { passosPorCiclo: n, notas };
+  }
+
+  function limparPlayheadDedilhado() {
+    if (!el.dedilhadoGrade) return;
+    el.dedilhadoGrade.querySelectorAll('.is-playhead').forEach((node) => {
+      node.classList.remove('is-playhead');
+    });
+  }
+
+  function destacarPlayheadDedilhado(stepIdx) {
+    if (!el.dedilhadoGrade) return;
+    limparPlayheadDedilhado();
+    el.dedilhadoGrade.querySelectorAll(`[data-ded-col="${stepIdx}"]`).forEach((node) => {
+      node.classList.add('is-playhead');
+    });
+  }
+
+  function atualizarBotaoTesteDedilhado() {
+    if (!el.btnDedilhadoTestar || !el.labelDedilhadoTestar) return;
+    const ativo = Boolean(state.dedilhadoTestando);
+    el.btnDedilhadoTestar.classList.toggle('is-playing', ativo);
+    el.btnDedilhadoTestar.setAttribute('aria-pressed', String(ativo));
+    el.labelDedilhadoTestar.textContent = ativo ? '■ Parar teste' : '▶ Testar ciclo';
+  }
+
+  function renderizarEditorDedilhado() {
+    if (!el.dedilhadoGrade) return;
+    state.dedilhadoPersonalizado = normalizarDedilhadoStorage(state.dedilhadoPersonalizado);
+    definirDedilhadoPersonalizado(state.dedilhadoPersonalizado);
+
+    const { passosPorCiclo, notas } = state.dedilhadoPersonalizado;
+    const compassoNum = normalizarCompassoEditor(state.compassoEditor);
+    const sigTxt = compassoNum === 6 ? '6/8' : `${compassoNum}/4`;
+    const passoPorTempo = passosPorCiclo / compassoNum;
+
+    if (el.dedilhadoResumo) {
+      const modoTxt = state.modoToquePadrao === 'personalizado' ? ' · Ativo no Ouvir' : '';
+      el.dedilhadoResumo.textContent = `${passosPorCiclo} cliques/ciclo · ${sigTxt} · ${state.bpmEditor} BPM${modoTxt}`;
+    }
+
+    if (el.dedilhadoCorpo && el.btnDedilhadoToggle) {
+      el.dedilhadoCorpo.classList.toggle('hidden', !state.dedilhadoEditorAberto);
+      el.btnDedilhadoToggle.setAttribute('aria-expanded', String(Boolean(state.dedilhadoEditorAberto)));
+      el.btnDedilhadoToggle.textContent = state.dedilhadoEditorAberto ? 'Recolher' : 'Abrir grade';
+    }
+
+    if (el.btnDedilhadoUsarPadrao) {
+      const ativo = state.modoToquePadrao === 'personalizado';
+      el.btnDedilhadoUsarPadrao.textContent = ativo ? 'Ativo no Ouvir ✓' : 'Usar no Ouvir';
+      el.btnDedilhadoUsarPadrao.classList.toggle('active', ativo);
+    }
+
+    if (el.dedilhadoPassosBotoes) {
+      el.dedilhadoPassosBotoes.querySelectorAll('.ext-btn[data-ded-steps]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.dedSteps) === passosPorCiclo);
+      });
+    }
+
+    const acordeRef = obterAcordeReferenciaDedilhado();
+    if (el.dedilhadoAcordeRef) {
+      el.dedilhadoAcordeRef.textContent = `Referência: ${acordeRef.acordeSimples || acordeRef.acorde || 'C'}`;
+    }
+
+    atualizarBotaoTesteDedilhado();
+
+    // Se recolhido, evita reconstruir dezenas de nós desnecessários
+    if (!state.dedilhadoEditorAberto) return;
+
+    const linhasNotas = obterLinhasNotasDedilhado(acordeRef);
+    el.dedilhadoGrade.innerHTML = '';
+
+    // Cabeçalho numérico de cliques
+    const headRow = document.createElement('div');
+    headRow.className = 'ded-row ded-row-head';
+
+    const headLabel = document.createElement('div');
+    headLabel.className = 'ded-label-cell ded-label-head';
+    headLabel.textContent = 'Nota / Clique';
+    headRow.appendChild(headLabel);
+
+    for (let s = 0; s < passosPorCiclo; s += 1) {
+      const ehInicioTempo = s > 0 && Math.abs((s / passoPorTempo) - Math.round(s / passoPorTempo)) < 0.01;
+      const ehTempo = Math.abs((s / passoPorTempo) - Math.round(s / passoPorTempo)) < 0.01;
+      const cell = document.createElement('div');
+      cell.className = 'ded-step-head tabular';
+      if (ehTempo) cell.classList.add('is-beat');
+      if (ehInicioTempo) cell.classList.add('is-beat-start');
+      cell.dataset.dedCol = String(s);
+      cell.textContent = String(s + 1);
+      headRow.appendChild(cell);
+    }
+    el.dedilhadoGrade.appendChild(headRow);
+
+    // 4 linhas de notas editáveis
+    linhasNotas.forEach((notaInfo, rowIdx) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'ded-row';
+
+      const ativosNaLinha = (notas[rowIdx] || []).filter(Boolean).length;
+      const labelBtn = document.createElement('button');
+      labelBtn.type = 'button';
+      labelBtn.className = 'ded-label-cell ded-label-btn';
+      labelBtn.title = `Ouvir ${notaInfo.nome}`;
+      labelBtn.setAttribute('aria-label', `Ouvir nota ${notaInfo.nome} (${ativosNaLinha} cliques ativos)`);
+      labelBtn.addEventListener('click', () => {
+        tocarFrequencias([notaInfo.frequencia], {
+          duracao: 0.65,
+          modoToque: 'junto',
+          interromperAnteriores: true
+        });
+      });
+
+      const nomeSpan = document.createElement('span');
+      nomeSpan.className = 'ded-note-main';
+      nomeSpan.textContent = notaInfo.nome;
+
+      const countSpan = document.createElement('span');
+      countSpan.className = 'ded-note-count tabular';
+      countSpan.textContent = `${ativosNaLinha}/${passosPorCiclo}`;
+
+      labelBtn.appendChild(nomeSpan);
+      labelBtn.appendChild(countSpan);
+      rowEl.appendChild(labelBtn);
+
+      for (let s = 0; s < passosPorCiclo; s += 1) {
+        const ativo = Boolean(notas[rowIdx] && notas[rowIdx][s]);
+        const ehInicioTempo = s > 0 && Math.abs((s / passoPorTempo) - Math.round(s / passoPorTempo)) < 0.01;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ded-cell';
+        if (ativo) btn.classList.add('is-on');
+        if (ehInicioTempo) btn.classList.add('is-beat-start');
+        btn.dataset.dedCol = String(s);
+        btn.setAttribute('aria-pressed', String(ativo));
+        btn.setAttribute('aria-label', `${notaInfo.nome}, clique ${s + 1}`);
+        btn.addEventListener('click', () => {
+          const prox = !Boolean(state.dedilhadoPersonalizado.notas[rowIdx][s]);
+          state.dedilhadoPersonalizado.notas[rowIdx][s] = prox;
+          definirDedilhadoPersonalizado(state.dedilhadoPersonalizado);
+          btn.classList.toggle('is-on', prox);
+          btn.setAttribute('aria-pressed', String(prox));
+          const novaContagem = state.dedilhadoPersonalizado.notas[rowIdx].filter(Boolean).length;
+          countSpan.textContent = `${novaContagem}/${passosPorCiclo}`;
+          if (prox) {
+            tocarFrequencias([notaInfo.frequencia], {
+              duracao: 0.42,
+              modoToque: 'junto',
+              interromperAnteriores: false
+            });
+          }
+          salvarEstadoLocal(state);
+        });
+        rowEl.appendChild(btn);
+      }
+
+      el.dedilhadoGrade.appendChild(rowEl);
+    });
   }
 
   function construirBotoesModoInspetor() {
@@ -2085,6 +2698,82 @@ export function iniciarInterface(estadoInicial) {
     sincronizarTudo();
   }
 
+  function duplicarAcordeConvertido(indiceValido) {
+    if (indiceValido === null || indiceValido === undefined) return;
+    const analiseAtual = analisarEntradaMultilinha(state.entradaTexto);
+    const totalValidos = analiseAtual.tokensValidosPlanos.length;
+    if (indiceValido < 0 || indiceValido >= totalValidos) return;
+
+    const indiceGlobal = mapearIndiceValidoParaGlobal(analiseAtual.tokensPlanos, indiceValido);
+    if (indiceGlobal < 0) return;
+
+    const inserirEm = indiceValido + 1;
+    state.entradaTexto = duplicarTokenPorIndice(state.entradaTexto, indiceGlobal);
+
+    const oitavas = Array.from({ length: totalValidos }, (_, i) => normalizarOitava(state.oitavasPorIndice[i]));
+    oitavas.splice(inserirEm, 0, oitavas[indiceValido]);
+    state.oitavasPorIndice = oitavas;
+
+    const oitavasNotas = Array.from({ length: totalValidos }, (_, i) =>
+      normalizarListaOitavasNotas(state.oitavasNotasPorIndice[i])
+    );
+    oitavasNotas.splice(inserirEm, 0, [...oitavasNotas[indiceValido]]);
+    state.oitavasNotasPorIndice = oitavasNotas;
+
+    const modos = Array.from({ length: totalValidos }, (_, i) =>
+      state.modosToquePorIndice[i] ? normalizarModoToque(state.modosToquePorIndice[i]) : ''
+    );
+    modos.splice(inserirEm, 0, modos[indiceValido]);
+    state.modosToquePorIndice = modos;
+
+    const tempos = Array.from({ length: totalValidos }, (_, i) => normalizarTempoAcorde(state.temposPorIndice[i]));
+    tempos.splice(inserirEm, 0, { ...tempos[indiceValido] });
+    state.temposPorIndice = tempos;
+
+    // Não copia marcadores de ritornelo para evitar barras de repetição duplicadas
+    const ritornelos = Array.from({ length: totalValidos }, (_, i) =>
+      normalizarRitorneloAcorde(state.ritornelosPorIndice[i])
+    );
+    ritornelos.splice(inserirEm, 0, normalizarRitorneloAcorde(null));
+    state.ritornelosPorIndice = ritornelos;
+
+    state.tokenSelecionadoIndex = null;
+    state.acordeInspecionadoIndex = inserirEm;
+
+    renderizarEditorSemTecladoVirtual(state.entradaTexto);
+    sincronizarTudo();
+  }
+
+  function excluirAcordeConvertido(indiceValido) {
+    if (indiceValido === null || indiceValido === undefined) return;
+    const analiseAtual = analisarEntradaMultilinha(state.entradaTexto);
+    const totalValidos = analiseAtual.tokensValidosPlanos.length;
+    if (indiceValido < 0 || indiceValido >= totalValidos) return;
+
+    const indiceGlobal = mapearIndiceValidoParaGlobal(analiseAtual.tokensPlanos, indiceValido);
+    if (indiceGlobal < 0) return;
+
+    state.entradaTexto = removerTokenPorIndice(state.entradaTexto, indiceGlobal);
+    state.oitavasPorIndice.splice(indiceValido, 1);
+    state.oitavasNotasPorIndice.splice(indiceValido, 1);
+    state.modosToquePorIndice.splice(indiceValido, 1);
+    state.temposPorIndice.splice(indiceValido, 1);
+    state.ritornelosPorIndice.splice(indiceValido, 1);
+    state.tokenSelecionadoIndex = null;
+
+    const novoTotal = totalValidos - 1;
+    if (novoTotal <= 0) {
+      state.acordeInspecionadoIndex = null;
+    } else if (indiceValido >= novoTotal) {
+      state.acordeInspecionadoIndex = novoTotal - 1;
+    } else {
+      state.acordeInspecionadoIndex = indiceValido;
+    }
+
+    renderizarEditorSemTecladoVirtual(state.entradaTexto);
+    sincronizarTudo();
+  }
+
   function obterModoToqueDoIndice(idx) {
     if (idx === null || idx === undefined) return state.modoToquePadrao;
     return state.modosToquePorIndice[idx] || state.modoToquePadrao;
@@ -2105,11 +2794,102 @@ export function iniciarInterface(estadoInicial) {
     if (el.seletorModoToque) {
       el.seletorModoToque.addEventListener('change', (evento) => {
         state.modoToquePadrao = definirModoToquePadrao(evento.target.value);
+        if (state.modoToquePadrao === 'personalizado') {
+          state.dedilhadoEditorAberto = true;
+        }
         sincronizarTudo();
         tocarFrequencias([261.63, 329.63, 392.0], {
-          duracao: 0.9,
+          duracao: state.modoToquePadrao === 'personalizado' ? 1.8 : 0.9,
           interromperAnteriores: true,
           modoToque: state.modoToquePadrao
+        });
+      });
+    }
+
+    if (el.btnDedilhadoToggle) {
+      el.btnDedilhadoToggle.addEventListener('click', () => {
+        state.dedilhadoEditorAberto = !state.dedilhadoEditorAberto;
+        renderizarEditorDedilhado();
+      });
+    }
+
+    if (el.dedilhadoPassosBotoes) {
+      el.dedilhadoPassosBotoes.querySelectorAll('.ext-btn[data-ded-steps]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const novosPassos = Number(btn.dataset.dedSteps);
+          if (![12, 16, 24, 32].includes(novosPassos)) return;
+          const antigo = state.dedilhadoPersonalizado;
+          const novasNotas = Array.from({ length: 4 }, (_, row) => {
+            const orig = Array.isArray(antigo.notas && antigo.notas[row]) ? antigo.notas[row] : [];
+            return Array.from({ length: novosPassos }, (_, col) => {
+              const idxOrig = Math.floor((col / novosPassos) * (orig.length || novosPassos));
+              return Boolean(orig[idxOrig]);
+            });
+          });
+          state.dedilhadoPersonalizado = { passosPorCiclo: novosPassos, notas: novasNotas };
+          definirDedilhadoPersonalizado(state.dedilhadoPersonalizado);
+          renderizarEditorDedilhado();
+          salvarEstadoLocal(state);
+        });
+      });
+    }
+
+    if (el.dedilhadoPresetsBotoes) {
+      el.dedilhadoPresetsBotoes.querySelectorAll('.ext-btn[data-ded-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.dedPreset;
+          state.dedilhadoPersonalizado = gerarPresetDedilhado(preset, state.dedilhadoPersonalizado.passosPorCiclo);
+          definirDedilhadoPersonalizado(state.dedilhadoPersonalizado);
+          renderizarEditorDedilhado();
+          salvarEstadoLocal(state);
+        });
+      });
+    }
+
+    if (el.btnDedilhadoUsarPadrao) {
+      el.btnDedilhadoUsarPadrao.addEventListener('click', () => {
+        state.modoToquePadrao = definirModoToquePadrao('personalizado');
+        if (el.seletorModoToque) el.seletorModoToque.value = 'personalizado';
+        state.dedilhadoEditorAberto = true;
+        sincronizarTudo();
+      });
+    }
+
+    if (el.btnDedilhadoTestar) {
+      el.btnDedilhadoTestar.addEventListener('click', () => {
+        if (state.dedilhadoTestando) {
+          state.dedilhadoTestando = false;
+          pararAudio(() => {
+            limparPlayheadDedilhado();
+            limparDestaqueBeatsMetronomo();
+            atualizarBotaoTesteDedilhado();
+            if (el.labelTocarSequencia) el.labelTocarSequencia.textContent = 'Ouvir';
+          });
+          return;
+        }
+        const acordeRef = obterAcordeReferenciaDedilhado();
+        state.dedilhadoTestando = true;
+        if (el.labelTocarSequencia) el.labelTocarSequencia.textContent = 'Ouvir';
+        atualizarBotaoTesteDedilhado();
+        tocarCicloDedilhado(acordeRef.frequencias, {
+          padrao: state.dedilhadoPersonalizado,
+          bpm: state.bpmEditor,
+          beatsPorCompasso: state.compassoEditor,
+          metronomo: state.metronomoEditor,
+          loop: true,
+          obterLoopAtivo: () => state.dedilhadoTestando,
+          onStep: (stepIdx) => {
+            destacarPlayheadDedilhado(stepIdx);
+          },
+          onBeat: (beatIdx) => {
+            destacarBeatMetronomo(beatIdx);
+          },
+          onDone: () => {
+            state.dedilhadoTestando = false;
+            limparPlayheadDedilhado();
+            limparDestaqueBeatsMetronomo();
+            atualizarBotaoTesteDedilhado();
+          }
         });
       });
     }
@@ -2141,6 +2921,21 @@ export function iniciarInterface(estadoInicial) {
       });
     });
 
+    if (el.switchModoEntrada) {
+      el.switchModoEntrada.querySelectorAll('.seg-btn[data-input-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const novoModo = normalizarModoEntradaEditor(btn.dataset.inputMode);
+          if (novoModo === state.modoEntradaEditor) return;
+          state.modoEntradaEditor = novoModo;
+          state.tokenSelecionadoIndex = null;
+
+          aplicarModoEntradaEditor();
+          sincronizarTudo();
+          salvarEstadoLocal(state);
+        });
+      });
+    }
+
     // Eventos do editor contenteditable com sobrescrito automático
     el.inputGraus.addEventListener('compositionstart', () => {
       state.compondoIme = true;
@@ -2158,7 +2953,7 @@ export function iniciarInterface(estadoInicial) {
         sincronizarTudo();
         return;
       }
-      processarEntradaDoEditorRico();
+      processarEntradaDoEditorRico(evento);
     });
 
     el.inputGraus.addEventListener('keydown', (evento) => {
@@ -2185,8 +2980,29 @@ export function iniciarInterface(estadoInicial) {
       sincronizarTudo();
     });
 
-    // Modificadores de acorde (m, 7, 7M, 9, °, sus4)
+    // Modificadores de acidente inicial (♭, ♯) e extensão/qualidade (m, 7, 7M, 9, °, sus4)
     if (el.barraModificadores) {
+      el.barraModificadores.querySelectorAll('.mod-btn[data-prefix]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pref = btn.dataset.prefix;
+          if (state.tokenSelecionadoIndex !== null) {
+            const analiseAtual = analisarEntradaMultilinha(state.entradaTexto);
+            const tok = analiseAtual.tokensPlanos[state.tokenSelecionadoIndex];
+            if (tok) {
+              state.entradaTexto = substituirTokenPorIndice(
+                state.entradaTexto,
+                state.tokenSelecionadoIndex,
+                aplicarPrefixoAcidenteAoToken(tok.bruto, pref)
+              );
+            }
+          } else {
+            state.entradaTexto = alternarPrefixoAcidenteNoUltimoToken(state.entradaTexto, pref);
+          }
+          renderizarEditorSemTecladoVirtual(state.entradaTexto);
+          sincronizarTudo();
+        });
+      });
+
       el.barraModificadores.querySelectorAll('.mod-btn[data-mod]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const mod = btn.dataset.mod;
@@ -2212,7 +3028,11 @@ export function iniciarInterface(estadoInicial) {
     if (el.btnEspaco) {
       el.btnEspaco.addEventListener('click', () => {
         state.tokenSelecionadoIndex = null;
-        state.entradaTexto = inserirSeparadorNoTexto(state.entradaTexto, ' ');
+        const comEspaco = inserirSeparadorNoTexto(state.entradaTexto, ' ');
+        state.entradaTexto = converterTextoAcordesEmGraus(comEspaco, {
+          apenasFinalizados: true,
+          somenteEspaco: true
+        }).texto;
         renderizarEditorSemTecladoVirtual(state.entradaTexto);
         sincronizarTudo();
       });
@@ -2356,7 +3176,7 @@ export function iniciarInterface(estadoInicial) {
         el.labelCopiar.textContent = 'Copiado!';
         clearTimeout(timerFeedbackCopia);
         timerFeedbackCopia = setTimeout(() => {
-          el.labelCopiar.textContent = 'Copiar sequência';
+          el.labelCopiar.textContent = 'Copiar';
         }, 1800);
       }
     });
@@ -2432,18 +3252,23 @@ export function iniciarInterface(estadoInicial) {
     if (el.btnTocarSequencia) {
       el.btnTocarSequencia.addEventListener('click', () => {
         if (audioSequenciaAtiva()) {
+          state.dedilhadoTestando = false;
           pararAudio(() => {
             if (el.labelTocarSequencia) el.labelTocarSequencia.textContent = 'Ouvir';
             el.areaAcordes.querySelectorAll('.chord-token.is-playing').forEach((c) => {
               c.classList.remove('is-playing');
             });
             limparDestaqueBeatsMetronomo();
+            limparPlayheadDedilhado();
+            atualizarBotaoTesteDedilhado();
             atualizarUiMetronomoInspetor();
           });
           return;
         }
 
         if (!ultimoResultadoConversao || ultimoResultadoConversao.acordes.length === 0) return;
+        state.dedilhadoTestando = false;
+        atualizarBotaoTesteDedilhado();
         if (el.labelTocarSequencia) el.labelTocarSequencia.textContent = 'Parar';
 
         const itensParaTocar = ultimoResultadoConversao.acordes.map((a, idx) => ({
@@ -2469,12 +3294,16 @@ export function iniciarInterface(estadoInicial) {
           onBeat: (beatIdx) => {
             destacarBeatMetronomo(beatIdx);
           },
+          onDedilhadoStep: (stepIdx) => {
+            destacarPlayheadDedilhado(stepIdx);
+          },
           onDone: () => {
             if (el.labelTocarSequencia) el.labelTocarSequencia.textContent = 'Ouvir';
             el.areaAcordes.querySelectorAll('.chord-token.is-playing').forEach((c) => {
               c.classList.remove('is-playing');
             });
             limparDestaqueBeatsMetronomo();
+            limparPlayheadDedilhado();
             atualizarUiMetronomoInspetor();
           }
         });
@@ -2494,6 +3323,77 @@ export function iniciarInterface(estadoInicial) {
         if (!ultimoResultadoConversao || state.acordeInspecionadoIndex === null) return;
         if (state.acordeInspecionadoIndex >= ultimoResultadoConversao.acordes.length - 1) return;
         moverAcordeConvertido(state.acordeInspecionadoIndex, state.acordeInspecionadoIndex + 1);
+      });
+    }
+
+    if (el.btnAcordeDuplicar) {
+      el.btnAcordeDuplicar.addEventListener('click', () => {
+        if (state.acordeInspecionadoIndex === null) return;
+        duplicarAcordeConvertido(state.acordeInspecionadoIndex);
+      });
+    }
+
+    if (el.btnAcordeExcluir) {
+      el.btnAcordeExcluir.addEventListener('click', () => {
+        if (state.acordeInspecionadoIndex === null) return;
+        excluirAcordeConvertido(state.acordeInspecionadoIndex);
+      });
+    }
+
+    const aplicarAlteracaoNoAcordeInspecionado = (overrides = {}) => {
+      if (!ultimaAnalise || !ultimoResultadoConversao || state.acordeInspecionadoIndex === null) return;
+      const idx = state.acordeInspecionadoIndex;
+      const tokValido = ultimaAnalise.tokensValidosPlanos[idx];
+      if (!tokValido) return;
+      const novoToken = montarTokenAcorde({
+        alteracaoGrau: overrides.alteracaoGrau !== undefined ? overrides.alteracaoGrau : tokValido.alteracaoGrau,
+        grau: tokValido.grau,
+        sufixoQualidade: overrides.sufixoQualidade !== undefined ? overrides.sufixoQualidade : tokValido.sufixoQualidade,
+        extensao: overrides.extensao !== undefined ? overrides.extensao : tokValido.extensao,
+        baixo: tokValido.baixo
+      });
+      state.entradaTexto = substituirTokenPorIndice(
+        state.entradaTexto,
+        tokValido.indiceGlobal,
+        novoToken
+      );
+      renderizarEditorSemTecladoVirtual(state.entradaTexto);
+      sincronizarTudo();
+      const atualizado = ultimoResultadoConversao.acordes[idx];
+      if (atualizado) {
+        const freqs = state.extensaoInspecionada === 'triade'
+          ? atualizado.frequencias
+          : obterFrequenciasExtensaoInspetor(atualizado, state.extensaoInspecionada);
+        tocarFrequencias(freqs, { modoToque: obterModoToqueDoIndice(idx) });
+      }
+    };
+
+    if (el.inspetorAcidenteBotoes) {
+      el.inspetorAcidenteBotoes.querySelectorAll('.ext-btn[data-acc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          aplicarAlteracaoNoAcordeInspecionado({ alteracaoGrau: btn.dataset.acc || '' });
+        });
+      });
+    }
+
+    if (el.inspetorQualidadeBotoes) {
+      el.inspetorQualidadeBotoes.querySelectorAll('.ext-btn[data-qual-suffix]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          aplicarAlteracaoNoAcordeInspecionado({ sufixoQualidade: btn.dataset.qualSuffix || '' });
+        });
+      });
+    }
+
+    if (el.btnRestaurarGrau) {
+      el.btnRestaurarGrau.addEventListener('click', () => {
+        if (!ultimaAnalise || state.acordeInspecionadoIndex === null) return;
+        const tokValido = ultimaAnalise.tokensValidosPlanos[state.acordeInspecionadoIndex];
+        if (!tokValido) return;
+        const diat = obterEstruturaDiatonicaDoGrau(tokValido.grau);
+        aplicarAlteracaoNoAcordeInspecionado({
+          alteracaoGrau: '',
+          sufixoQualidade: diat.sufixo
+        });
       });
     }
 
@@ -3165,11 +4065,12 @@ export function iniciarInterface(estadoInicial) {
 
   aplicarTema(state.tema);
   construirSeletorTimbre();
+  definirDedilhadoPersonalizado(state.dedilhadoPersonalizado);
   construirSeletorModoToque();
   construirBotoesTempoInspetor();
   construirBotoesModoInspetor();
   construirBotoesTonalidade();
-  construirTecladoGraus();
+  aplicarModoEntradaEditor();
   construirTecladoNotas();
   if (el.inputNomeProgresso) el.inputNomeProgresso.value = state.nomeProgresso;
   if (el.inputNotasAcorde) el.inputNotasAcorde.value = state.notasEntrada;

@@ -9,6 +9,53 @@ const CHAVE_PROGRESSOS = 'harmonia_numerica_progressos_v1';
 const PAGINAS_VALIDAS = new Set(['editor', 'identificador', 'partitura']);
 const TEMAS_VALIDOS = new Set(['claro', 'escuro', 'minimalista', 'futurista', 'liquid-glass']);
 const DURACOES_VALIDAS = new Set(['w', 'h', 'q', 'e', 's']);
+const MODOS_ENTRADA_VALIDOS = new Set(['graus', 'acordes']);
+const PASSOS_DEDILHADO_VALIDOS = new Set([12, 16, 24, 32]);
+
+export function normalizarModoEntradaEditor(valor) {
+  return MODOS_ENTRADA_VALIDOS.has(valor) ? valor : 'graus';
+}
+
+export function criarDedilhadoPadrao(passos = 16) {
+  const n = PASSOS_DEDILHADO_VALIDOS.has(Number(passos)) ? Number(passos) : 16;
+  const notas = Array.from({ length: 4 }, () => Array(n).fill(false));
+  // Padrão inicial musical estilo Bossa/Folk com 16 cliques/ciclo
+  for (let s = 0; s < n; s += 1) {
+    if (n === 12) {
+      if (s % 6 === 0) notas[0][s] = true;
+      if (s === 2 || s === 5 || s === 8 || s === 11) notas[1][s] = true;
+      if (s === 3 || s === 9) notas[2][s] = true;
+      if (s === 4 || s === 10) notas[3][s] = true;
+    } else if (n === 16) {
+      if (s === 0 || s === 6 || s === 8 || s === 14) notas[0][s] = true;
+      if (s === 2 || s === 7 || s === 10 || s === 15) notas[1][s] = true;
+      if (s === 4 || s === 9 || s === 12) notas[2][s] = true;
+      if (s === 3 || s === 6 || s === 11 || s === 14) notas[3][s] = true;
+    } else {
+      const passoBase = Math.max(1, Math.round(n / 8));
+      if (s % (passoBase * 2) === 0) notas[0][s] = true;
+      if (s % passoBase === Math.max(1, Math.floor(passoBase / 2))) notas[1][s] = true;
+      if (s % (passoBase * 2) === passoBase) notas[2][s] = true;
+      if (s % (passoBase * 3) === 0 && s > 0) notas[3][s] = true;
+    }
+  }
+  return { passosPorCiclo: n, notas };
+}
+
+export function normalizarDedilhadoStorage(valor) {
+  if (!valor || typeof valor !== 'object') {
+    return criarDedilhadoPadrao(16);
+  }
+  const n = PASSOS_DEDILHADO_VALIDOS.has(Number(valor.passosPorCiclo))
+    ? Number(valor.passosPorCiclo)
+    : 16;
+  const orig = Array.isArray(valor.notas) ? valor.notas : [];
+  const notas = Array.from({ length: 4 }, (_, row) => {
+    const linha = Array.isArray(orig[row]) ? orig[row] : [];
+    return Array.from({ length: n }, (_, col) => Boolean(linha[col]));
+  });
+  return { passosPorCiclo: n, notas };
+}
 
 export function normalizarTema(valor) {
   return TEMAS_VALIDOS.has(valor) ? valor : 'claro';
@@ -61,11 +108,13 @@ const ESTADO_PADRAO = {
   metronomoEditor: false,
   compassoEditor: 4,
   loopInfinitoEditor: false,
+  modoEntradaEditor: 'graus',
   nomeProgresso: '',
   painelJsonAberto: false,
   tema: 'claro',
   timbre: 'piano',
   modoToquePadrao: 'junto',
+  dedilhadoPersonalizado: criarDedilhadoPadrao(16),
   paginaAtiva: 'editor',
   notasEntrada: 'C E G',
   partitura: null
@@ -105,6 +154,7 @@ export function carregarEstadoSalvo() {
       metronomoEditor: Boolean(analisado.metronomoEditor),
       compassoEditor: normalizarCompassoEditor(analisado.compassoEditor),
       loopInfinitoEditor: Boolean(analisado.loopInfinitoEditor),
+      modoEntradaEditor: normalizarModoEntradaEditor(analisado.modoEntradaEditor),
       nomeProgresso: typeof analisado.nomeProgresso === 'string'
         ? analisado.nomeProgresso
         : ESTADO_PADRAO.nomeProgresso,
@@ -114,6 +164,7 @@ export function carregarEstadoSalvo() {
       modoToquePadrao: typeof analisado.modoToquePadrao === 'string'
         ? analisado.modoToquePadrao
         : ESTADO_PADRAO.modoToquePadrao,
+      dedilhadoPersonalizado: normalizarDedilhadoStorage(analisado.dedilhadoPersonalizado),
       paginaAtiva: PAGINAS_VALIDAS.has(analisado.paginaAtiva) ? analisado.paginaAtiva : 'editor',
       notasEntrada: typeof analisado.notasEntrada === 'string'
         ? analisado.notasEntrada
@@ -146,6 +197,7 @@ export function salvarEstadoLocal(estado) {
       metronomoEditor: Boolean(estado.metronomoEditor),
       compassoEditor: normalizarCompassoEditor(estado.compassoEditor),
       loopInfinitoEditor: Boolean(estado.loopInfinitoEditor),
+      modoEntradaEditor: normalizarModoEntradaEditor(estado.modoEntradaEditor),
       nomeProgresso: typeof estado.nomeProgresso === 'string' ? estado.nomeProgresso : '',
       painelJsonAberto: Boolean(estado.painelJsonAberto),
       tema: normalizarTema(estado.tema),
@@ -153,6 +205,7 @@ export function salvarEstadoLocal(estado) {
       modoToquePadrao: typeof estado.modoToquePadrao === 'string'
         ? estado.modoToquePadrao
         : ESTADO_PADRAO.modoToquePadrao,
+      dedilhadoPersonalizado: normalizarDedilhadoStorage(estado.dedilhadoPersonalizado),
       paginaAtiva: PAGINAS_VALIDAS.has(estado.paginaAtiva) ? estado.paginaAtiva : 'editor',
       notasEntrada: typeof estado.notasEntrada === 'string' ? estado.notasEntrada : 'C E G',
       partitura: estado.partitura && typeof estado.partitura === 'object' ? estado.partitura : null

@@ -16,7 +16,7 @@ const EXTENSOES_NUMERICAS_CURTAS = new Set(['2', '4', '5', '6', '7', '9']);
 const EXTENSOES_NUMERICAS_DUPLAS = new Set(['11', '13']);
 
 const REGEX_EXTENSAO_VALIDA = /^(7M|7maj|maj7|M7|7|9|11|13|6\/9|6|4|5|2|sus4|sus2|add9|add11|add13|m7M)?(\((b5|#5|b9|#9|9|11|#11|13|b13|add9|,)+\)|b5|#5|b9|#9|#11|b13)*$/;
-const REGEX_BAIXO = /^\/(?:(#|b)?(\d+)|([A-G][#b]?))$/;
+const REGEX_BAIXO = /^\/(?:(#|b)?(\d+)(#)?|([A-G][#b]?))$/;
 
 /**
  * Separa os dígitos iniciais em { grau (1..13), extDigits } respeitando:
@@ -85,14 +85,15 @@ export function dividirTokenParaEditor(bruto) {
     return { ehGrau: false, grauTexto: '', sobrescritoTexto: '' };
   }
 
-  const match = bruto.match(/^(#|b)?(\d+)(.*)$/);
+  const match = bruto.match(/^(#|b)?(\d+)(#)?(.*)$/);
   if (!match) {
     return { ehGrau: false, grauTexto: bruto, sobrescritoTexto: '' };
   }
 
-  const alteracao = match[1] || '';
+  const alteracaoPrefix = match[1] || '';
   const digitos = match[2];
-  const resto = match[3] || '';
+  const alteracaoSufixo = match[3] || '';
+  const resto = match[4] || '';
 
   if (digitos.charAt(0) === '0') {
     return { ehGrau: false, grauTexto: bruto, sobrescritoTexto: '' };
@@ -101,10 +102,17 @@ export function dividirTokenParaEditor(bruto) {
   const extraido = extrairGrauEExtensaoNumerica(digitos);
   if (extraido) {
     const grauStr = String(extraido.grau);
+    if (alteracaoSufixo && !extraido.extDigits && !alteracaoPrefix) {
+      return {
+        ehGrau: true,
+        grauTexto: `${grauStr}#`,
+        sobrescritoTexto: resto
+      };
+    }
     return {
       ehGrau: true,
-      grauTexto: `${alteracao}${grauStr}`,
-      sobrescritoTexto: `${extraido.extDigits}${resto}`
+      grauTexto: `${alteracaoPrefix}${grauStr}`,
+      sobrescritoTexto: `${extraido.extDigits}${alteracaoSufixo}${resto}`
     };
   }
 
@@ -119,8 +127,8 @@ export function dividirTokenParaEditor(bruto) {
 
   return {
     ehGrau: true,
-    grauTexto: `${alteracao}${digitos.slice(0, qtdDigitosGrau)}`,
-    sobrescritoTexto: `${digitos.slice(qtdDigitosGrau)}${resto}`
+    grauTexto: `${alteracaoPrefix}${digitos.slice(0, qtdDigitosGrau)}`,
+    sobrescritoTexto: `${digitos.slice(qtdDigitosGrau)}${alteracaoSufixo}${resto}`
   };
 }
 
@@ -148,25 +156,29 @@ export function analisarToken(bruto) {
       return { bruto: texto, valido: false };
     }
     if (matchBaixo[2]) {
+      if (matchBaixo[1] && matchBaixo[3]) {
+        return { bruto: texto, valido: false };
+      }
       const grauBaixo = Number.parseInt(matchBaixo[2], 10);
       if (grauBaixo < GRAU_MINIMO || grauBaixo > GRAU_MAXIMO) {
         return { bruto: texto, valido: false };
       }
-      baixo = { tipo: 'grau', alteracao: matchBaixo[1] || '', grau: grauBaixo };
-    } else if (matchBaixo[3]) {
-      baixo = { tipo: 'nota', nota: matchBaixo[3] };
+      baixo = { tipo: 'grau', alteracao: matchBaixo[3] || matchBaixo[1] || '', grau: grauBaixo };
+    } else if (matchBaixo[4]) {
+      baixo = { tipo: 'nota', nota: matchBaixo[4] };
     }
     corpo = texto.slice(0, idxBarra);
   }
 
-  const matchPrincipal = corpo.match(/^(#|b)?(\d+)(.*)$/);
+  const matchPrincipal = corpo.match(/^(#|b)?(\d+)(#)?(.*)$/);
   if (!matchPrincipal) {
     return { bruto: texto, valido: false };
   }
 
-  const alteracaoGrau = matchPrincipal[1] || '';
+  const alteracaoPrefix = matchPrincipal[1] || '';
   const digitos = matchPrincipal[2];
-  const resto = matchPrincipal[3] || '';
+  const alteracaoSufixo = matchPrincipal[3] || '';
+  const restoAposSharp = matchPrincipal[4] || '';
 
   const extraido = extrairGrauEExtensaoNumerica(digitos);
   if (!extraido) {
@@ -174,6 +186,18 @@ export function analisarToken(bruto) {
   }
 
   const { grau, extDigits } = extraido;
+
+  // Se houver '#' logo após o grau sem extensão numérica (ex.: 4#, 6#m, 5#7), trata como acidente do grau.
+  // Se já houver extensão numérica (ex.: 57#9), preserva '#' como parte da tensão.
+  let alteracaoGrau = alteracaoPrefix;
+  let resto = `${alteracaoSufixo}${restoAposSharp}`;
+  if (alteracaoSufixo && !extDigits) {
+    if (alteracaoPrefix) {
+      return { bruto: texto, valido: false };
+    }
+    alteracaoGrau = '#';
+    resto = restoAposSharp;
+  }
 
   // Se houver dígitos de extensão já colados ao grau (ex.: 37, 513), não aceita 'm' depois dos números
   if (extDigits && resto.startsWith('m') && !resto.startsWith('maj')) {
@@ -347,6 +371,81 @@ export function apagarUltimoCaractere(textoAtual) {
 }
 
 /**
+ * Reconstrói um token válido preservando acidente inicial, grau, qualidade, extensão e baixo invertido.
+ */
+export function montarTokenAcorde({
+  alteracaoGrau = '',
+  grau = 1,
+  sufixoQualidade = '',
+  extensao = '',
+  baixo = null
+}) {
+  const prefixAcc = alteracaoGrau === 'b' ? 'b' : '';
+  const suffixAcc = alteracaoGrau === '#' ? '#' : '';
+  const grauNum = Math.max(GRAU_MINIMO, Math.min(GRAU_MAXIMO, Number(grau) || 1));
+  const qual = sufixoQualidade || '';
+  const ext = extensao || '';
+  let baixoStr = '';
+  if (baixo && typeof baixo === 'object') {
+    if (baixo.tipo === 'grau') {
+      const bPrefix = baixo.alteracao === 'b' ? 'b' : '';
+      const bSuffix = baixo.alteracao === '#' ? '#' : '';
+      baixoStr = `/${bPrefix}${baixo.grau}${bSuffix}`;
+    } else if (baixo.tipo === 'nota' && baixo.nota) {
+      baixoStr = `/${baixo.nota}`;
+    }
+  }
+  return `${prefixAcc}${grauNum}${suffixAcc}${qual}${ext}${baixoStr}`;
+}
+
+/**
+ * Alterna ou define o acidente (# após o grau/nota ou b antes) em um token (ex.: 4 -> 4#, 6m -> 6#m, F -> F#).
+ */
+export function aplicarPrefixoAcidenteAoToken(bruto, alteracao) {
+  const limpo = String(bruto || '').trim();
+  if (!limpo) return limpo;
+  const analisado = analisarToken(limpo);
+  if (analisado && analisado.valido) {
+    const proxAcc = analisado.alteracaoGrau === alteracao ? '' : alteracao;
+    return montarTokenAcorde({
+      alteracaoGrau: proxAcc,
+      grau: analisado.grau,
+      sufixoQualidade: analisado.sufixoQualidade,
+      extensao: analisado.extensao,
+      baixo: analisado.baixo
+    });
+  }
+  const matchAcorde = limpo.match(/^([A-G])(#|b)?(.*)$/i);
+  if (matchAcorde) {
+    const raiz = matchAcorde[1].toUpperCase();
+    const accAtual = matchAcorde[2] || '';
+    const resto = matchAcorde[3] || '';
+    const proxAcc = accAtual === alteracao ? '' : alteracao;
+    return `${raiz}${proxAcc}${resto}`;
+  }
+  const match = limpo.match(/^(#|b)?(.*)$/);
+  if (!match) return limpo;
+  const atual = match[1] || '';
+  const resto = match[2] || '';
+  if (!resto) return limpo;
+  return `${atual === alteracao ? '' : alteracao}${resto}`;
+}
+
+/**
+ * Alterna # ou b no início do último token digitado no texto (preservando quebras de linha).
+ */
+export function alternarPrefixoAcidenteNoUltimoToken(textoAtual, alteracao) {
+  const atual = textoAtual || '';
+  if (!atual.trim()) return atual;
+  const match = atual.match(/^([\s\S]*?)([^\s\n]+)([ \t]*)$/);
+  if (!match) return atual;
+  const antes = match[1];
+  const ultimoToken = match[2];
+  const espacosFinais = match[3];
+  return `${antes}${aplicarPrefixoAcidenteAoToken(ultimoToken, alteracao)}${espacosFinais}`;
+}
+
+/**
  * Localiza e manipula um token pelo índice global preservando as quebras de linha.
  */
 function obterReferenciasDeTokens(textoAtual) {
@@ -380,6 +479,15 @@ export function substituirTokenPorIndice(textoAtual, indiceGlobal, novoToken) {
   const ref = mapa[indiceGlobal];
   if (!ref) return textoAtual;
   linhas[ref.idxLinha][ref.idxNaLinha] = String(novoToken);
+  return serializarLinhas(linhas);
+}
+
+export function duplicarTokenPorIndice(textoAtual, indiceGlobal) {
+  const { linhas, mapa } = obterReferenciasDeTokens(textoAtual);
+  const ref = mapa[indiceGlobal];
+  if (!ref) return textoAtual;
+  const token = linhas[ref.idxLinha][ref.idxNaLinha];
+  linhas[ref.idxLinha].splice(ref.idxNaLinha + 1, 0, token);
   return serializarLinhas(linhas);
 }
 

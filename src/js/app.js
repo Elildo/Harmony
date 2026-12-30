@@ -47,6 +47,9 @@ function inicializar() {
     document.getElementById('btn-ritornelo-sequencia') &&
     document.getElementById('btn-loop-sequencia') &&
     document.getElementById('btn-inspetor-metronomo') &&
+    document.getElementById('inspetor-acidente-botoes') &&
+    document.getElementById('switch-modo-entrada') &&
+    document.getElementById('painel-editor-dedilhado') &&
     document.querySelector('.deg-legend') &&
     editorEl &&
     editorEl.classList.contains('degree-rich-editor')

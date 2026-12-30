@@ -305,7 +305,7 @@ export function resolverContextoTonal(tonalidadeSelecionada, preferenciaAcidente
 /**
  * Aplica alteração cromática (# ou b) a uma nota da escala (ex.: b7 em C -> Bb).
  */
-function alterarNotaCromaticamente(notaInfo, alteracao, preferencia) {
+export function alterarNotaCromaticamente(notaInfo, alteracao, preferencia) {
   if (!alteracao) {
     return notaInfo.nota;
   }
@@ -334,6 +334,11 @@ function alterarNotaCromaticamente(notaInfo, alteracao, preferencia) {
 
   const lista = preferencia === 'bemois' ? ESCALA_CROMATICA_BEMOIS : ESCALA_CROMATICA_SUSTENIDOS;
   return lista[semitomAlterado];
+}
+
+export function obterEstruturaDiatonicaDoGrau(grau) {
+  const idx = ((Math.max(1, Number(grau) || 1) - 1) % 7 + 7) % 7;
+  return ESTRUTURA_GRAUS_MAIOR[idx];
 }
 
 /**
@@ -603,6 +608,185 @@ export function converterLinhasTokens(
     textoComSobrescrito: linhasConvertidas.map((l) => l.textoComSobrescrito).join('\n'),
     textoSemSobrescrito: linhasConvertidas.map((l) => l.textoSemSobrescrito).join('\n')
   };
+}
+
+/**
+ * Converte uma nota/fundamental (ex.: E, F#, Bb, G#) em { alteracao, grau } relativa ao contexto tonal.
+ */
+function resolverNotaParaGrauToken(letra, acidente, contextoTonal) {
+  const escala = contextoTonal && Array.isArray(contextoTonal.escalaNotas)
+    ? contextoTonal.escalaNotas
+    : null;
+  if (!escala || escala.length !== 7) return null;
+
+  const nomeNota = `${letra}${acidente}`;
+  if (!(nomeNota in SEMITONS_NOTA_ENTRADA)) return null;
+  const semitomAlvo = SEMITONS_NOTA_ENTRADA[nomeNota];
+
+  // 1. Encaixe exato com grau diatônico da escala atual (ex.: E em A maior -> grau 5)
+  const idxExato = escala.findIndex((n) => n.semitom === semitomAlvo);
+  if (idxExato >= 0) {
+    return { alteracao: '', grau: idxExato + 1 };
+  }
+
+  // 2. Mesma letra natural com acidente alterado (ex.: F em G maior -> b7, F# em C maior -> #4, Bb em C -> b7)
+  const idxMesmaLetra = escala.findIndex((n) => n.nota && n.nota.charAt(0).toUpperCase() === letra);
+  if (idxMesmaLetra >= 0) {
+    let diff = semitomAlvo - escala[idxMesmaLetra].semitom;
+    if (diff > 6) diff -= 12;
+    if (diff < -6) diff += 12;
+    if (diff === 1) return { alteracao: '#', grau: idxMesmaLetra + 1 };
+    if (diff === -1) return { alteracao: 'b', grau: idxMesmaLetra + 1 };
+  }
+
+  // 3. Fallback cromático respeitando preferência de bemol ou sustenido escrita pelo usuário
+  const usarBemol = acidente === 'b' || (!acidente && contextoTonal.preferencia === 'bemois');
+  const deltaBusca = usarBemol ? 1 : -1;
+  const semitomRef = (semitomAlvo + deltaBusca + 12) % 12;
+  const idxRef = escala.findIndex((n) => n.semitom === semitomRef);
+  if (idxRef >= 0) {
+    return { alteracao: usarBemol ? 'b' : '#', grau: idxRef + 1 };
+  }
+
+  return null;
+}
+
+/**
+ * Converte uma cifra de acorde ou nota (ex.: C, Dm, Em, F, E7, F#m7, B°, Bb, C/E)
+ * em token de grau numérico no contexto tonal ativo (ex.: em A maior, E7 -> 57).
+ * Retorna null quando o texto não for uma cifra reconhecida.
+ */
+export function converterCifraAcordeParaTokenGrau(bruto, contextoTonal) {
+  if (typeof bruto !== 'string' || !contextoTonal) return null;
+  const limpo = bruto.trim()
+    .replace(/\u266F/g, '#')
+    .replace(/\u266D/g, 'b');
+  if (!limpo) return null;
+
+  // Já é um token de grau numérico (#/b opcional + dígitos)
+  if (/^(#|b)?\d/.test(limpo)) {
+    return null;
+  }
+
+  // Separa eventual baixo invertido (/E, /G#, /Bb), preservando 6/9
+  let corpo = limpo;
+  let baixoToken = '';
+  if (limpo.includes('/') && !/6\/9$/.test(limpo)) {
+    const idxBarra = limpo.lastIndexOf('/');
+    const parteBaixo = limpo.slice(idxBarra + 1).trim();
+    const mBaixoSolfejo = parteBaixo.match(/^(D[OÓ]|R[EÉ]|MI|F[AÁ]|SOL|L[AÁ]|SI)(#|b)?$/i);
+    const mBaixoLetra = parteBaixo.match(/^([A-G])(#|b)?$/i);
+    let bLetra = null;
+    let bAcc = '';
+    if (mBaixoSolfejo) {
+      bLetra = MAPA_NOTAS_SOLFEJO[mBaixoSolfejo[1].toUpperCase()];
+      bAcc = mBaixoSolfejo[2] ? mBaixoSolfejo[2].toLowerCase() : '';
+    } else if (mBaixoLetra) {
+      bLetra = mBaixoLetra[1].toUpperCase();
+      bAcc = mBaixoLetra[2] ? mBaixoLetra[2].toLowerCase() : '';
+    } else {
+      return null;
+    }
+    const bResolvido = resolverNotaParaGrauToken(bLetra, bAcc, contextoTonal);
+    if (!bResolvido) return null;
+    const bToken = bResolvido.alteracao === '#'
+      ? `${bResolvido.grau}#`
+      : `${bResolvido.alteracao}${bResolvido.grau}`;
+    baixoToken = `/${bToken}`;
+    corpo = limpo.slice(0, idxBarra).trim();
+  }
+
+  let letra = null;
+  let acidente = '';
+  let resto = '';
+
+  const mSolfejo = corpo.match(/^(D[OÓ]|R[EÉ]|MI|F[AÁ]|SOL|L[AÁ]|SI)(#|b)?(.*)$/i);
+  if (mSolfejo) {
+    letra = MAPA_NOTAS_SOLFEJO[mSolfejo[1].toUpperCase()];
+    acidente = mSolfejo[2] ? mSolfejo[2].toLowerCase() : '';
+    resto = (mSolfejo[3] || '').trim();
+  } else {
+    const mLetra = corpo.match(/^([A-G])(#|b)?(.*)$/i);
+    if (!mLetra) return null;
+    // Evita confundir letras soltas minúsculas estranhas enquanto o usuário digita algo inválido
+    const rawLetra = mLetra[1];
+    const rawAcc = mLetra[2] ? mLetra[2].toLowerCase() : '';
+    const rawResto = (mLetra[3] || '').trim();
+    if (
+      rawLetra !== rawLetra.toUpperCase() &&
+      !rawAcc &&
+      rawResto &&
+      !/^(m|min|dim|aug|maj|sus|add|°|ø|\+|\d)/i.test(rawResto)
+    ) {
+      return null;
+    }
+    letra = rawLetra.toUpperCase();
+    acidente = rawAcc;
+    resto = rawResto;
+  }
+
+  const resolvido = resolverNotaParaGrauToken(letra, acidente, contextoTonal);
+  if (!resolvido) return null;
+
+  let qual = '';
+  let ext = resto;
+
+  if (ext) {
+    if (/^maj7/i.test(ext)) {
+      qual = '';
+      ext = `7M${ext.slice(4)}`;
+    } else if (/^maj9/i.test(ext)) {
+      qual = '';
+      ext = `7M(9)${ext.slice(4)}`;
+    } else if (/^M7/.test(ext)) {
+      qual = '';
+      ext = `7M${ext.slice(2)}`;
+    } else if (/^maj/i.test(ext)) {
+      qual = '';
+      ext = ext.slice(3);
+    } else if (ext === 'M') {
+      qual = '';
+      ext = '';
+    } else if (/^m7\(b5\)/i.test(ext)) {
+      qual = 'ø';
+      ext = ext.slice(7);
+    } else if (/^m7b5/i.test(ext)) {
+      qual = 'ø';
+      ext = ext.slice(4);
+    } else if (/^min/i.test(ext)) {
+      qual = 'm';
+      ext = ext.slice(3);
+    } else if (/^m(?!aj)/i.test(ext)) {
+      // Cuidado com "7M" vs "m": aqui estamos no início da extensão, então "m" é menor (ex.: Am, Em7, Dm7M)
+      qual = 'm';
+      ext = ext.slice(1);
+    } else if (/^dim/i.test(ext)) {
+      qual = '°';
+      ext = ext.slice(3);
+    } else if (ext.startsWith('°')) {
+      qual = '°';
+      ext = ext.slice(1);
+    } else if (ext.startsWith('ø')) {
+      qual = 'ø';
+      ext = ext.slice(1);
+    } else if (/^aug/i.test(ext)) {
+      qual = '+';
+      ext = ext.slice(3);
+    } else if (ext.startsWith('+')) {
+      qual = '+';
+      ext = ext.slice(1);
+    }
+  }
+
+  // Validação leve de extensão para não converter lixo (ex.: "Cxyz")
+  if (ext && !/^(7M|7maj|maj7|M7|7|9|11|13|6\/9|6|4|5|2|sus4|sus2|add9|add11|add13|m7M)?(\((b5|#5|b9|#9|9|11|#11|13|b13|add9|,)+\)|b5|#5|b9|#9|#11|b13)*$/.test(ext)) {
+    return null;
+  }
+
+  const grauToken = resolvido.alteracao === '#'
+    ? `${resolvido.grau}#`
+    : `${resolvido.alteracao}${resolvido.grau}`;
+  return `${grauToken}${qual}${ext}${baixoToken}`;
 }
 
 // ============================================================================

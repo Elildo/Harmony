@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harmonia-numerica-v21';
+const CACHE_NAME = 'harmonia-numerica-v28';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
